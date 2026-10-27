@@ -231,6 +231,10 @@ pub struct DeliverParams {
     pub plaintext_hash: Vec<u8>,
     #[serde(with = "b64")]
     pub epoch_authenticator: Vec<u8>,
+    /// Endpoint to RDS only: the sender's submission statement (doc 5
+    /// §3.8).
+    #[serde(skip_serializing_if = "Option::is_none", default, with = "b64opt")]
+    pub statement: Option<Vec<u8>>,
     #[serde(skip_serializing_if = "Option::is_none", default, with = "b64opt")]
     pub submission_evidence: Option<Vec<u8>>,
     #[serde(skip_serializing_if = "Option::is_none", default)]

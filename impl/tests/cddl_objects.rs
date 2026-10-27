@@ -215,6 +215,7 @@ fn produced_objects_match_cddl() {
         decisions: Some(vec![ByteBuf::from(decision)]),
         reports: Some(vec![ByteBuf::from(report)]),
         eligible_holders: Some(2),
+        submission_statement: None,
     };
     let art = es.seal(&body, t).unwrap();
     validate("evidence-artefact", &art.raw).unwrap();

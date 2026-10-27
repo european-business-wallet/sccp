@@ -176,6 +176,8 @@ pub struct Msg {
     pub envelope_hash: Vec<u8>,
     pub plaintext_hash: Vec<u8>,
     pub epoch_authenticator: Vec<u8>,
+    /// The sender's submission statement (doc 5 §3.8), for A.1 or A.2.
+    pub statement: Option<Vec<u8>>,
     pub epoch: u64,
     pub send_local: bool,
     pub recv_local: bool,

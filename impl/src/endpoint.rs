@@ -16,7 +16,7 @@
 use crate::cose::PrivateKey;
 use crate::credential::{ConnectProofBody, Credential, CredentialRequestBody};
 use crate::delivery::*;
-use crate::evidence::{self, AgreedEpoch, Artefact, ConsentDecision, Decision, DecryptionReport, ReportResult};
+use crate::evidence::{self, AgreedEpoch, Artefact, ConsentDecision, Decision, DecryptionReport, MessageRef, ReportResult, SubmissionStatement};
 use crate::dispute::{RetainedKeyPackage, RetainedState};
 use crate::mls::{self, AppMessage, SccIdentityProvider};
 use crate::resolve::Resolver;
@@ -938,12 +938,35 @@ impl Endpoint {
             };
             let ct = g.encrypt_application_message(&data, vec![])?.to_bytes()?;
             g.write_to_storage()?;
+            // The submission statement (doc 5 §3.8): the sender signs what
+            // the evidence will say about the message.
+            let statement = SubmissionStatement {
+                st_type: "submission-statement".into(),
+                message: MessageRef {
+                    message_id: meta.message_id.clone(),
+                    session_id: s.session_id.clone(),
+                    from: meta.from.clone(),
+                    to: meta.to.clone(),
+                    sent_at: meta.sent_at,
+                    expires_at: meta.expires_at,
+                    consignment,
+                    plaintext_hash: sha256(&data),
+                    envelope_hash: sha256(&ct),
+                },
+                epoch: g.current_epoch(),
+                epoch_authenticator: ByteBuf::from(es.epoch_authenticator.clone()),
+                owner: me.owner.clone(),
+                subject: me.subject.clone(),
+                signed_at: now(),
+            };
+            let statement = evidence::sign_statement(&self.cfg.endpoint_key, &self.credential()?.raw, &statement)?;
             let params = DeliverParams {
                 session_id: s.session_id.clone(),
                 message: ct.clone(),
                 meta: meta.clone(),
                 plaintext_hash: sha256(&data),
                 epoch_authenticator: es.epoch_authenticator.clone(),
+                statement: Some(statement),
                 submission_evidence: None,
                 relayed_at: None,
                 seq: None,

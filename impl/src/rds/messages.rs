@@ -5,7 +5,7 @@ use super::{ep_key, ConsentState, EpKey, Msg, Rds, Report, Session, State};
 use crate::delivery::{DeliverParams, EvidenceNotifyParams, MembershipMismatch, Meta};
 use crate::evidence::{
     self, Artefact, Assurance, ConsentDecision, Decision, DecryptionReport, EvidenceBody, EvidencePackage, Event,
-    Handover, MessageEvidence, MessageRef, MlsRef, Reason, ReportResult,
+    Handover, MessageEvidence, MessageRef, MlsRef, Reason, ReportResult, SubmissionStatement,
 };
 use crate::rpc::{self, RpcError, RpcResult};
 use crate::types::{AcceptancePolicy, Address, Consignment, OwnerStatus, EndpointRef};
@@ -40,6 +40,22 @@ fn reason(scc: &str, a: bool, text: impl Into<String>) -> Reason {
         (_, false) => "RB06",
     };
     Reason::new(code, Some(scc), Some(text.into()))
+}
+
+/// The `message-ref` for a message as delivered: what the evidence and the
+/// submission statement state.
+fn message_ref_of(p: &DeliverParams) -> MessageRef {
+    MessageRef {
+        message_id: p.meta.message_id.clone(),
+        session_id: p.session_id.clone(),
+        from: p.meta.from.clone(),
+        to: p.meta.to.clone(),
+        sent_at: p.meta.sent_at,
+        expires_at: p.meta.expires_at,
+        consignment: p.meta.consignment,
+        plaintext_hash: p.plaintext_hash.clone(),
+        envelope_hash: sha256(&p.message),
+    }
 }
 
 fn message_ref(m: &Msg) -> MessageRef {
@@ -137,6 +153,7 @@ impl Rds {
             decisions: if x.decisions.is_empty() { None } else { Some(x.decisions.into_iter().map(ByteBuf::from).collect()) },
             reports: if x.reports.is_empty() { None } else { Some(x.reports.into_iter().map(ByteBuf::from).collect()) },
             eligible_holders: x.eligible_holders,
+            submission_statement: if matches!(event, Event::A1 | Event::A2) { m.statement.clone().map(ByteBuf::from) } else { None },
         };
         let art = self.sealer.seal(&body, t).map_err(RpcError::from)?;
         tracing::info!("evidence {} for message {}", event.code(), crate::util::b64u(mid));
@@ -396,6 +413,7 @@ impl Rds {
             envelope_hash: sha256(&p.message),
             plaintext_hash: p.plaintext_hash.clone(),
             epoch_authenticator: p.epoch_authenticator.clone(),
+            statement: p.statement.clone(),
             epoch,
             send_local,
             recv_local,
@@ -467,6 +485,17 @@ impl Rds {
         if !members.iter().any(|m| m.owner == caller.0 && m.subject == caller.1 && m.holds(&p.meta.from)) {
             return Err(RpcError::unauthorized("caller is not a member of the session on the from side"));
         }
+        // ... and its submission statement states exactly this request.
+        let raw = p.statement.as_deref().ok_or_else(|| RpcError::params("submission without statement"))?;
+        let stmt = evidence::parse_statement::<SubmissionStatement>(raw).map_err(|e| RpcError::new(rpc::E_INVALID_CREDENTIAL, format!("submission statement: {e:#}")))?;
+        let b = &stmt.body;
+        if (b.owner.as_str(), b.subject.as_str()) != (caller.0.as_str(), caller.1.as_str())
+            || b.message != message_ref_of(&p)
+            || b.epoch != header_epoch(&p)
+            || b.epoch_authenticator.as_ref() != p.epoch_authenticator
+        {
+            return Err(RpcError::new(rpc::E_INVALID_CREDENTIAL, "submission statement does not state this request"));
+        }
         let auth_at = st.endpoints.get(caller).map(|e| e.auth_at).unwrap_or(0);
         let sender_cred = st.endpoints.get(caller).map(|e| e.credential.clone()).ok_or_else(|| RpcError::unauthorized("unknown endpoint"))?;
         let assurance = Assurance::scc(&self.cfg.identity_policy, auth_at);
@@ -513,6 +542,7 @@ impl Rds {
             .collect();
         for k in others {
             let mut q = p.clone();
+            q.statement = None;
             q.submission_evidence = None;
             self.enqueue(&mut st, &k, "wmp.message.deliver", rpc::to_value(&q));
         }
@@ -523,6 +553,7 @@ impl Rds {
             let me = self.clone();
             let pr = session_peer.unwrap();
             let mut q = p.clone();
+            q.statement = None;
             q.submission_evidence = Some(a1.raw.clone());
             tokio::spawn(async move { me.relay(pr, mid, q).await });
         }
@@ -644,20 +675,10 @@ impl Rds {
         if b.event().ok() != Some(Event::A1) || b.issuer.rds != caller {
             return Err(RpcError::params("submission evidence is not A.1 from the caller"));
         }
-        let expect = MessageRef {
-            message_id: mid.clone(),
-            session_id: p.session_id.clone(),
-            from: p.meta.from.clone(),
-            to: p.meta.to.clone(),
-            sent_at: p.meta.sent_at,
-            expires_at: p.meta.expires_at,
-            consignment: p.meta.consignment,
-            plaintext_hash: p.plaintext_hash.clone(),
-            envelope_hash: sha256(&p.message),
-        };
-        if b.message != expect {
+        if b.message != message_ref_of(&p) {
             return Err(RpcError::params("A.1 does not match the relayed message"));
         }
+        b.check_submission_statement().map_err(|e| RpcError::params(format!("A.1: {e:#}")))?;
         if let Some(mls) = &b.mls {
             if mls.epoch_authenticator != p.epoch_authenticator {
                 return Err(RpcError::params("A.1 epoch authenticator differs from the relayed one"));
@@ -761,6 +782,7 @@ impl Rds {
             meta: m.meta.clone(),
             plaintext_hash: m.plaintext_hash.clone(),
             epoch_authenticator: m.epoch_authenticator.clone(),
+            statement: None,
             submission_evidence: None,
             relayed_at: None,
             seq: None,

@@ -174,10 +174,10 @@ asks for), the received evidence artefacts, and the plaintext body.
 - **Evidence (doc 5):** sealed and timestamped artefacts, all message
   events used by the flows above (A.1, A.2, B.1, B.2, B.3, C.1–C.6, D.1,
   E.1, E.2), hash chains with `prev`, embedded head statements, status
-  list tokens, endpoint credentials, decryption reports and consent
-  decisions, commit failure evidence, evidence packages, and the verifier,
-  including the message-key (§7.4) and group-state (§7.5) disputes with
-  presented MLS state.
+  list tokens, endpoint credentials, submission statements, decryption
+  reports and consent decisions, commit failure evidence, evidence
+  packages, and the verifier, including the message-key (§7.4) and
+  group-state (§7.5) disputes with presented MLS state.
 
 What is stubbed or simplified, and the problems found in the
 specification, are in [NOTES.md](NOTES.md).

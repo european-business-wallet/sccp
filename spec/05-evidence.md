@@ -6,8 +6,8 @@
 
 RDSes issue evidence of what happens to each message: submission, relay,
 consent, handover, and their failures. Endpoints contribute signed
-statements about what they did with a message: decryption reports and
-consent decisions. Together these let a verifier answer, years later:
+statements about what they did with a message: submission statements,
+decryption reports and consent decisions. Together these let a verifier answer, years later:
 
 1. Was a message sent, relayed, accepted and handed over, and when?
 2. What plaintext did the sender commit to?
@@ -106,6 +106,7 @@ message-evidence = {
   ? "decisions": [+ bstr .cbor signed-consent-decision],  ; C.3, C.4
   ? "reports": [+ bstr .cbor signed-decryption-report],   ; E.1, E.2
   ? "eligible_holders": uint,     ; C.1: holders that could accept
+  ? "submission_statement": bstr .cbor signed-submission-statement,  ; A.1, A.2
 }
 
 issuer = {
@@ -187,6 +188,10 @@ handover = {
   which the GroupContext binds through its tree hash. A verifier rebuilds
   the tree from the session log and finds the leaf by its subject ID.
 - `peer` is REQUIRED in B events. It names the other RDS.
+- `submission_statement` is the sender's submission statement (§3.8),
+  from the submission request. It is REQUIRED in A.1 and A.2. Its
+  `message` MUST equal `message`, and its `epoch_authenticator` MUST
+  equal `mls.epoch_authenticator`.
 - `prev` links the evidence into a chain (§3.7). It is absent only in
   A.1 and A.2.
 - `handovers` lists every handover attempt (doc 4 §7.3): the endpoint,
@@ -220,8 +225,8 @@ message-event = "http://uri.etsi.org/19522/Event/SubmissionAcceptance"          
 
 | Event | Name | Issuer | `endpoint` | Extra fields |
 |---|---|---|---|---|
-| A.1 | SubmissionAcceptance | Sending RDS | Sender | — |
-| A.2 | SubmissionRejection | Sending RDS | Sender | `reason` |
+| A.1 | SubmissionAcceptance | Sending RDS | Sender | `submission_statement` |
+| A.2 | SubmissionRejection | Sending RDS | Sender | `reason`, `submission_statement` |
 | B.1 | RelayAcceptance | Receiving RDS | — | `peer` |
 | B.2 | RelayRejection | Receiving RDS | — | `peer`, `reason` |
 | B.3 | RelayFailure | Sending RDS | — | `peer`, `reason` |
@@ -386,6 +391,30 @@ Consent decisions in a quorum are endpoint statements embedded in C.3
 Commit failure evidence (§3.4) concerns a session, not a message, and is
 not part of any chain.
 
+### 3.8 Submission statements
+
+The sending endpoint signs a **submission statement** for each message it
+submits (doc 4 §7.1). It is signed like a decryption report (§4):
+
+```cddl
+submission-statement = {
+  "type": "submission-statement",
+  "message": message-ref,
+  "epoch": uint,                     ; epoch in the PrivateMessage header
+  "epoch_authenticator": bstr,       ; for that epoch
+  "owner": ebw-url,
+  "subject": subject-id,
+  "signed_at": time,
+}
+```
+
+`message` holds the values the evidence will carry: the delivery
+metadata, the plaintext hash, and the SHA-256 of the `MLSMessage`. The
+sending RDS embeds the statement in A.1 or A.2. Every value the sender
+contributes to the evidence is then signed by the sender, so the sender
+cannot later deny that it submitted the message with those values, or
+claim that its RDS changed them.
+
 ## 4. Decryption reports
 
 Every recipient endpoint that receives a message MUST send a decryption
@@ -522,7 +551,11 @@ The verifier returns one of three verdicts, as in the SBM design study:
    RDS does (doc 3 §6.2). Check that each artefact's `group_context`
    equals the recomputed one for the message's epoch.
 4. Check that SHA-256 of the `MLSMessage` equals `envelope_hash`.
-5. If the plaintext is presented, check that SHA-256 of the application
+5. Check the `submission_statement` in A.1 or A.2: it verifies under the
+   credential it carries; that credential is the one of the `endpoint`
+   the artefact names, and was not revoked at `event_time`; and it
+   states the artefact's `message` and `mls.epoch_authenticator`.
+6. If the plaintext is presented, check that SHA-256 of the application
    data equals `plaintext_hash`, and that its metadata equals `message`.
    This fixes the content the sender committed to. Equivocation is not
    possible: only one plaintext matches.
@@ -697,13 +730,16 @@ Evidence components (EN 319 522-2 clause 8, Table 13):
 | M03 Submission date and time | A events | `message.sent_at` |
 | M04 External system | F events | Not used; SCC has no gateways |
 | M05 External ERDS | B events | `peer` |
-| E01 Extensions | Optional | `mls`, `heads`, `prev`, `endpoint`, `handovers`, `decisions`, `reports`, `eligible_holders` |
+| E01 Extensions | Optional | `mls`, `heads`, `prev`, `endpoint`, `handovers`, `decisions`, `reports`, `eligible_holders`, `submission_statement` |
 
 ## 10. Security considerations
 
 - **What evidence proves.** An RDS's seal shows that the RDS made a
   statement. The statement is the RDS's own observation. Its
-  qualification and supervision are what make it credible.
+  qualification and supervision are what make it credible. The endpoint
+  statements it embeds (submission statements, consent decisions and
+  decryption reports) are the endpoints' own, and do not rest on the
+  RDS.
 - **What evidence reveals.** Evidence holds hashes, identifiers and
   times, never plaintext. The salted plaintext hash does not reveal
   content. Embedded endpoint statements reveal subject IDs and holders.

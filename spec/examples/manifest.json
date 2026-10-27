@@ -81,6 +81,11 @@
       "valid": true
     },
     {
+      "file": "submission-statement.cbor",
+      "rule": "signed-submission-statement",
+      "valid": true
+    },
+    {
       "file": "status-list-token.cbor",
       "rule": "status-list-token",
       "valid": true

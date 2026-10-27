@@ -37,6 +37,7 @@ message-evidence = {
   ? "decisions": [+ bstr .cbor signed-consent-decision],  ; C.3, C.4
   ? "reports": [+ bstr .cbor signed-decryption-report],   ; E.1, E.2
   ? "eligible_holders": uint,     ; C.1: holders that could accept
+  ? "submission_statement": bstr .cbor signed-submission-statement,  ; A.1, A.2
 }
 
 issuer = {
@@ -138,7 +139,19 @@ scc-reason = "malformed" / "bad-time" / "duplicate-message-id"
            / "rds-not-identified" / "notification-failed" / "refused"
            / "expired" / "decryption-failed" / "not-acknowledged"
 
-; ---- Endpoint statements (§4, §5, §6), signed by endpoint keys ----
+; ---- Endpoint statements (§3.8, §4, §5, §6), signed by endpoint keys ----
+
+signed-submission-statement = [cose-protected, cose-unprotected, payload: bstr .cbor submission-statement, cose-signature]
+
+submission-statement = {
+  "type": "submission-statement",
+  "message": message-ref,
+  "epoch": uint,
+  "epoch_authenticator": bstr,
+  "owner": ebw-url,
+  "subject": subject-id,
+  "signed_at": time,
+}
 
 signed-decryption-report = [cose-protected, cose-unprotected, payload: bstr .cbor decryption-report, cose-signature]
 

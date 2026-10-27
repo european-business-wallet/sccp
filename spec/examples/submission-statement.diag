@@ -1,0 +1,66 @@
+[
+  << {
+    1: -8,
+    4: h'66ce51c730c4ca55aafd7c68f37bfceff06b7001269d835ade1800c67521e8f7',
+    "scc-cred": << [
+      << {
+        1: -8,
+        4: h'0b0b62baa42542c1347470fd2f8f26de737b78eef51d70dfd792ea3b1e9b6912'
+      } >>,
+      {},
+      << {
+        1: "ebw:zloeskxezkk6rcwjazemu3kv",
+        2: "Kq7vT2mXr9Lp",
+        4: 1794816000,
+        5: 1792224000,
+        6: 1792224000,
+        8: {
+          1: {
+            1: 1,
+            -1: 6,
+            -2: h'd1b90e33ce065307e6ac196de0e026967d4be1fc8d30f91a98539658b9c9406b'
+          }
+        },
+        65535: {
+          "status_list": {
+            "idx": 7,
+            "uri": "https://status.example-provider.eu/skxezkk6/1"
+          }
+        },
+        "roles": [
+          "default",
+          "purchasing"
+        ],
+        "holder": "h-41c9"
+      } >>,
+      h'8e2a9b02e64300fea260ba33f31a108becf66dd6a970b5a4c0d4eeb7a246e001a4807b42a2395fe98e14fad0a72170348187bb800cd23dd2e8dac0658c40610d'
+    ] >>
+  } >>,
+  {},
+  << {
+    "type": "submission-statement",
+    "epoch": 6,
+    "owner": "ebw:zloeskxezkk6rcwjazemu3kv",
+    "message": {
+      "to": {
+        "role": "invoices",
+        "owner": "ebw:b6dfjgp65nghmp7glsnrbvq4"
+      },
+      "from": {
+        "role": "purchasing",
+        "owner": "ebw:zloeskxezkk6rcwjazemu3kv"
+      },
+      "sent_at": 1792310460,
+      "expires_at": 1793520060,
+      "message_id": h'b526aef1a341cfe6e5c377ed4c222888',
+      "session_id": h'7dbd06d023712b32c0964dcc971212a1',
+      "consignment": "consented",
+      "envelope_hash": h'cb16e5b7d31b6774db03d912a33fd4a8c8231f65e09afd33470a73349810493e',
+      "plaintext_hash": h'9e3a688fe5b84c115221e6a146f31a4884c917f98eaa0baba25aa1a893956ec6'
+    },
+    "subject": "Kq7vT2mXr9Lp",
+    "signed_at": 1792310460,
+    "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
+  } >>,
+  h'617cef1c5fd67f0d7f0861ff41aa08b2054a50a8e01660cebbf830e7e65b2469231b2db3fce53ce2c7c1ebc831303e8467d6df7245f3ce1a3dd8766877e83300'
+]

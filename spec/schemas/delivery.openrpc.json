@@ -636,7 +636,7 @@
         }
       ],
       "summary": "Submit (§7.1), relay (§7.2) or deliver (§7.3) an application message",
-      "description": "Endpoint to RDS: a request without seq or submission_evidence; the result carries A.1 evidence. RDS to RDS: a request with submission_evidence; the result carries B.1 evidence. RDS to endpoint: a notification with seq and no submission_evidence.",
+      "description": "Endpoint to RDS: a request with statement and without seq or submission_evidence; the result carries A.1 evidence. RDS to RDS: a request with submission_evidence; the result carries B.1 evidence. RDS to endpoint: a notification with seq and no submission_evidence.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -671,6 +671,14 @@
         {
           "name": "epoch_authenticator",
           "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/B64"
+          }
+        },
+        {
+          "name": "statement",
+          "required": false,
+          "description": "Endpoint to RDS only, and required there: the sender's submission statement (05-evidence.md §3.8, CDDL signed-submission-statement)",
           "schema": {
             "$ref": "#/components/schemas/B64"
           }

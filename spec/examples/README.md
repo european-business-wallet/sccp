@@ -62,6 +62,6 @@ against.
 | `evidence-a2` | `evidence-artefact` | Rejection of the third message (`no-keypackage`) |
 | `evidence-commit-failure` | `evidence-artefact` | Commit failure evidence |
 | `evidence-package` | `evidence-artefact` | All of the invoice's evidence, sealed by RDS A |
-| `decryption-report`, `consent-decision`, `commit-failure-report` | signed endpoint statements | |
+| `submission-statement`, `decryption-report`, `consent-decision`, `commit-failure-report` | signed endpoint statements | |
 | `invalid/evidence-bad-event` | `evidence-artefact` | Uses D.3, which SCC does not use |
 | `invalid/credential-no-status` | `endpoint-credential` | A credential without a status pointer |

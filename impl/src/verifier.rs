@@ -186,6 +186,7 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
     };
     // ---- Each artefact (§2.2) ----
     let mut items = Vec::new();
+    let mut statement: Option<Result<String>> = None;
     for (i, (seal, ts)) in pkg.items.iter().enumerate() {
         let art = Artefact::from_parts(seal, ts)?;
         let body = art.message().cloned().ok_or_else(|| anyhow!("item {i} is not message evidence"))?;
@@ -242,6 +243,17 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
                 Err(e) => problems.push(format!("decryption report: {e:#}")),
             }
         }
+        if matches!(item.event, Event::A1 | Event::A2) {
+            // §7.2 step 5: the sender's submission statement.
+            let checked = item.body.check_submission_statement().and_then(|st| {
+                check_statement_credential(inputs, item, &st.credential, st.body.signed_at)?;
+                Ok(format!("signed by {}/{} at {}; states the message and epoch authenticator in {}", st.body.owner, st.body.subject, fmt_time(st.body.signed_at), item.event.code()))
+            });
+            if let Err(e) = &checked {
+                problems.push(format!("submission statement: {e:#}"));
+            }
+            statement = Some(checked);
+        }
         for raw in item.body.decisions.iter().flatten() {
             match evidence::parse_statement::<ConsentDecision>(raw) {
                 Ok(st) => {
@@ -294,6 +306,12 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
             None
         }
     };
+    // ---- §7.2 step 5: submission statement ----
+    match statement {
+        Some(Ok(d)) => r.add("§7.2", "sender's submission statement", Status::Ok, d),
+        Some(Err(e)) => r.add("§7.2", "sender's submission statement", Status::Fail, format!("{e:#}")),
+        None => r.add("§7.2", "sender's submission statement", Status::Fail, "no A.1 or A.2 in the package"),
+    }
     // ---- §7.2 step 3: GroupContexts from the session log ----
     let mut states = HashMap::new();
     for i in &items {
@@ -459,7 +477,7 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
     if decrypted.is_some() && dispute {
         r.summary.push("the recipient's claim that it could not decrypt the message fails: the message decrypts under the presented MLS state".into());
     }
-    // ---- §7.2 step 5: plaintext ----
+    // ---- §7.2 step 6: plaintext ----
     let recovered = inputs.private.application_data.is_none() && decrypted.is_some();
     match inputs.private.application_data.as_ref().or(decrypted.as_ref()) {
         None => r.add("§7.2", "plaintext", Status::Incomplete, "no application data given"),

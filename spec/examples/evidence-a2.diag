@@ -145,9 +145,75 @@
           "level": "http://eidas.europa.eu/LoA/high",
           "method": "urn:ebw:scc:auth:endpoint-credential"
         }
-      }
+      },
+      "submission_statement": << [
+        << {
+          1: -8,
+          4: h'66ce51c730c4ca55aafd7c68f37bfceff06b7001269d835ade1800c67521e8f7',
+          "scc-cred": << [
+            << {
+              1: -8,
+              4: h'0b0b62baa42542c1347470fd2f8f26de737b78eef51d70dfd792ea3b1e9b6912'
+            } >>,
+            {},
+            << {
+              1: "ebw:zloeskxezkk6rcwjazemu3kv",
+              2: "Kq7vT2mXr9Lp",
+              4: 1794816000,
+              5: 1792224000,
+              6: 1792224000,
+              8: {
+                1: {
+                  1: 1,
+                  -1: 6,
+                  -2: h'd1b90e33ce065307e6ac196de0e026967d4be1fc8d30f91a98539658b9c9406b'
+                }
+              },
+              65535: {
+                "status_list": {
+                  "idx": 7,
+                  "uri": "https://status.example-provider.eu/skxezkk6/1"
+                }
+              },
+              "roles": [
+                "default",
+                "purchasing"
+              ],
+              "holder": "h-41c9"
+            } >>,
+            h'8e2a9b02e64300fea260ba33f31a108becf66dd6a970b5a4c0d4eeb7a246e001a4807b42a2395fe98e14fad0a72170348187bb800cd23dd2e8dac0658c40610d'
+          ] >>
+        } >>,
+        {},
+        << {
+          "type": "submission-statement",
+          "epoch": 6,
+          "owner": "ebw:zloeskxezkk6rcwjazemu3kv",
+          "message": {
+            "to": {
+              "role": "invoices",
+              "owner": "ebw:b6dfjgp65nghmp7glsnrbvq4"
+            },
+            "from": {
+              "role": "purchasing",
+              "owner": "ebw:zloeskxezkk6rcwjazemu3kv"
+            },
+            "sent_at": 1792310460,
+            "expires_at": 1793520060,
+            "message_id": h'fb29a8d5309d7c35b180dbd78c63a455',
+            "session_id": h'7dbd06d023712b32c0964dcc971212a1',
+            "consignment": "basic",
+            "envelope_hash": h'ade6ea6a1bb914776590b1ca05ecf0ccf88215275a5c4334c0709f5f61bb3631',
+            "plaintext_hash": h'1340bf91d47d51d91f291645c591daac00ca88d0c19561c512e5007cc4a53d3b'
+          },
+          "subject": "Kq7vT2mXr9Lp",
+          "signed_at": 1792310460,
+          "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
+        } >>,
+        h'd6a3fc86204d1ac9817e1ca848e13d2171490c5508f27cc09bb73059f9c61ae475af3296a3ca7a2c109ba7cdddaf08dda5c9f366ed45dc0845fdf4a3d695520d'
+      ] >>
     } >>,
-    h'eb6687d114600f8a60f017257ad0dcdd4221b313613473236a62db97429244b62ef24332801b0b037b7c78e9a2f6e2a70db5b7c9a9cbfa97ab12f1adf010e50b'
+    h'1fdff13f1af8778ffba5c7c0c1069b757c2e2087c341da18ad5755fcc26187081a6be41c7e55b58e5792beb7e486ffa5e17c7d87f109fa5c8d49847b345eca08'
   ] >>,
-  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a042b9066c26d25beaba236d8fea6fb4f88258b6fa56a2cf951440bebc6ab67dd'
+  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a0b290c804a8352204768707fe53186484d5fa200ea06131c74d0e72a148c7987'
 ]

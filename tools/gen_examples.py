@@ -328,11 +328,29 @@ def message_evidence(n, code, issuer, t, mref=None, **extra):
 
 
 ep_ref_a = {"owner": A["owner"], "subject": "Kq7vT2mXr9Lp"}
+
+
+def endpoint_statement(key, cred, body):
+    return sign1(key, body, {"scc-cred": cred})
+
+
+def submission_statement(mref):
+    """The sender's submission statement (05 §3.8), signed by A's endpoint."""
+    return endpoint_statement(ep_a_key, cred_a, {
+        "type": "submission-statement", "message": mref, "epoch": 6,
+        "epoch_authenticator": epoch_auth, "owner": A["owner"], "subject": "Kq7vT2mXr9Lp",
+        "signed_at": sent_at,
+    })
+
+
+statement = submission_statement(message_ref)
+write("submission-statement", statement, "signed-submission-statement")
 status_a = status_list_token(A, STATUSES_A, sent_at - 600)
 status_b = status_list_token(B, STATUSES_B, sent_at - 600)
 write("status-list-token", status_b, "status-list-token")
 a1 = artefact(rds_a_key, rds_a_cert, message_evidence(
-    1, "A.1", issuer_a, sent_at + 1, endpoint=ep_ref_a, statuses=[status_a]))
+    1, "A.1", issuer_a, sent_at + 1, endpoint=ep_ref_a, statuses=[status_a],
+    submission_statement=statement))
 b1 = artefact(rds_b_key, rds_b_cert, message_evidence(
     2, "B.1", issuer_b, sent_at + 2, prev=[seal_hash(a1)], peer=RDS_A))
 c1 = artefact(rds_b_key, rds_b_cert, message_evidence(
@@ -340,10 +358,6 @@ c1 = artefact(rds_b_key, rds_b_cert, message_evidence(
 c6 = artefact(rds_b_key, rds_b_cert, message_evidence(
     4, "C.6", issuer_b, sent_at + 120, prev=[seal_hash(c1)],
     endpoint={"owner": B["owner"], "subject": "Bx4nW8sYt2Qe"}, statuses=[status_b]))
-
-
-def endpoint_statement(key, cred, body):
-    return sign1(key, body, {"scc-cred": cred})
 
 
 decisions = [
@@ -425,8 +439,10 @@ write("evidence-e2-not-acknowledged", e2_silent, "evidence-artefact")
 # the recipient has no KeyPackage (03-mls.md §5.1).
 mref3 = message_ref_for(sha256(b"message 3")[:16], "basic", sha256(b"plaintext 3"),
                         sha256(b"demo ciphertext 3"))
+statement3 = submission_statement(mref3)
 a2 = artefact(rds_a_key, rds_a_cert, message_evidence(
     9, "A.2", issuer_a, sent_at + 2, mref=mref3, endpoint=ep_ref_a, statuses=[status_a],
+    submission_statement=statement3,
     reason={"code": "RA05", "scc": "no-keypackage",
             "text": "Recipient endpoint Mf8kD1yGn7Ta has no KeyPackage"}))
 write("evidence-a2", a2, "evidence-artefact")
@@ -553,12 +569,13 @@ rpc("session", "endpoint-to-rds",
     res("s3", {"commits": [{"epoch": 6, "commit": fake_commit, "accepted_at": T0 + 30}]}))
 
 rpc("submit", "endpoint-to-rds",
-    req("m1", "wmp.message.deliver", msg_fields),
+    req("m1", "wmp.message.deliver", dict(msg_fields, statement=b64u(statement))),
     err("m1", -31100, "Membership mismatch",
         {"add": [{"owner": B["owner"], "subject": "Mf8kD1yGn7Ta"}], "remove": []}),
-    req("m2", "wmp.message.deliver", msg_fields),
+    req("m2", "wmp.message.deliver", dict(msg_fields, statement=b64u(statement))),
     res("m2", {"evidence": b64u(a1)}),
-    req("m3", "wmp.message.deliver", dict(msg_fields, meta=dict(meta, message_id=b64u(mref3["message_id"])))),
+    req("m3", "wmp.message.deliver", dict(msg_fields, meta=dict(meta, message_id=b64u(mref3["message_id"])),
+                                          statement=b64u(statement3))),
     err("m3", -31105, "No KeyPackage",
         {"subjects": [{"owner": B["owner"], "subject": "Mf8kD1yGn7Ta"}], "evidence": b64u(a2)}))
 

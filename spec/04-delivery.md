@@ -346,13 +346,21 @@ The sender submits a message with `wmp.message.deliver`:
      "consignment": "consented"
    },
    "plaintext_hash": "q1y8E0nqVxWm6F5bP8fJ2tR3uYk9zC4hA7sD1gL0oPc",
-   "epoch_authenticator": "Yt7rE2wQ9kZb1xV4nM8cJ0sH3uF6gD5aL2pO9iK1mNw"
+   "epoch_authenticator": "Yt7rE2wQ9kZb1xV4nM8cJ0sH3uF6gD5aL2pO9iK1mNw",
+   "statement": "0oRYwaMBJgRYIGh..."
  }}
 ```
 
+`statement` is the sender's **submission statement** (doc 5 §3.8): the
+other parameters, the SHA-256 of `message` and its epoch, signed by the
+endpoint key. It makes the sender, not only its RDS, answerable for
+them.
+
 The sending RDS checks, in order:
 
-1. The caller is a member of the session, on the `from` side.
+1. The caller is a member of the session, on the `from` side, and
+   `statement` verifies under the caller's credential and states exactly
+   this request (else `-31106`).
 2. The `MLSMessage` is a `PrivateMessage` with `group_id` = `session_id`
    and `epoch` = the current epoch (else `-31101`).
 3. `from` and `to` are the session's two addresses, in that direction.
@@ -411,7 +419,8 @@ The sending RDS relays the message to the receiving RDS with
  }}
 ```
 
-The receiving RDS verifies the A.1 evidence, and repeats checks 2 to 9
+The receiving RDS verifies the A.1 evidence, including the submission
+statement it embeds, and repeats checks 2 to 9
 of §7.1 with its own data, with three differences. Each avoids rejecting,
 for good, a message that the sending RDS rightly accepted:
 

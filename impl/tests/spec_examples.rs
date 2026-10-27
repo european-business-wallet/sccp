@@ -176,6 +176,17 @@ fn evidence_package_chain_and_statements() {
         assert_eq!(again, a.cose.payload, "{name} does not round-trip");
     }
     evidence::parse_statement::<evidence::CommitFailureReport>(&ex("commit-failure-report.cbor")).unwrap();
+    // A.1 and A.2 embed the sender's submission statement (05-evidence.md
+    // §3.8), which states their message and epoch authenticator.
+    for name in ["evidence-a1.cbor", "evidence-a2.cbor"] {
+        let a = Artefact::parse(&ex(name)).unwrap();
+        a.message().unwrap().check_submission_statement().unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    }
+    // A statement for another message is refused.
+    let a1 = Artefact::parse(&ex("evidence-a1.cbor")).unwrap();
+    let mut m = a1.message().unwrap().clone();
+    m.submission_statement = Artefact::parse(&ex("evidence-a2.cbor")).unwrap().message().unwrap().submission_statement.clone();
+    assert!(m.check_submission_statement().is_err());
 }
 
 #[test]
