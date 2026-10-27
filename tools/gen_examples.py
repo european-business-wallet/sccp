@@ -70,8 +70,6 @@ rds_a_key = ed25519_key("demo/rds-a/seal")
 rds_a_cert = demo_cert(rds_a_key, "rds.example-provider.eu (demo)")
 rds_b_key = ed25519_key("demo/rds-b/seal")
 rds_b_cert = demo_cert(rds_b_key, "rds.other-provider.eu (demo)")
-ebw_a_key = ed25519_key("demo/ebw-a/seal")
-ebw_a_cert = demo_cert(ebw_a_key, "wallet.example-provider.eu (demo)")
 
 
 RDS_A = "https://rds.example-provider.eu/scc-rds"
@@ -113,10 +111,10 @@ update_op = sign1(A["ukeys"][1], upd_body)
 write("update-op", update_op, "operation")
 
 
-# Owner A's EBW provider suspends A (01 §3.1): a status operation, sealed
-# by the provider rather than signed by an update key.
-status_op = sign1(ebw_a_key, dict(upd_body, type="status", prev=sha256(update_op), status="suspended",
-                                  signed_at=T0 - 600), {33: ebw_a_cert})
+# Owner A's RDS suspends A (01 §3.1): a status operation, sealed by the
+# RDS rather than signed by an update key.
+status_op = sign1(rds_a_key, dict(upd_body, type="status", prev=sha256(update_op), status="suspended",
+                                  signed_at=T0 - 600), {33: rds_a_cert})
 write("status-op", status_op, "operation")
 
 EDD_URL = "https://edd.europa.eu"
@@ -150,10 +148,10 @@ write("edd-status-list", edd_status_list(T0), "status-list-token")
 
 
 def submission(op, t):
-    """An operation sealed by owner A's EBW provider (01 §3.6)."""
-    return sign1(ebw_a_key, {
+    """An operation sealed by owner A's RDS (01 §3.6)."""
+    return sign1(rds_a_key, {
         "type": "submission", "operation": op, "submitted_at": t,
-    }, {33: ebw_a_cert})
+    }, {33: rds_a_cert})
 
 
 sub_create = submission(A["create"], T0 - 86400)
@@ -161,7 +159,7 @@ sub_update = submission(update_op, T0 - 3600)
 write("submission", sub_update, "submission")
 write("registration-request", dcbor({"submission": sub_create}), "registration-request")
 # A lookup of A's VAT number (01 §4, §6.3): A's head operation, in the
-# submission sealed by A's EBW provider, with its head statement.
+# submission sealed by A's RDS, with its head statement.
 write("lookup-response", dcbor({"submission": sub_update, "head": head_a}), "lookup-response")
 write("resolution-response", dcbor({"operation": update_op, "head": head_a}), "resolution-response")
 write("log", dcbor([

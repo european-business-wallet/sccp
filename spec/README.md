@@ -7,7 +7,7 @@ European Business Wallet.
 
 | # | Document | Element | Covers |
 |---|---|---|---|
-| 1 | [Discovery: EBW URLs and the EDD](01-discovery.md) | Discovery | EBW URLs, registry documents, operation log, provider submissions, directory API, identifiers, lifecycle, acceptance policies |
+| 1 | [Discovery: EBW URLs and the EDD](01-discovery.md) | Discovery | EBW URLs, registry documents, operation log, RDS submissions, directory API, identifiers, lifecycle, acceptance policies |
 | 2 | [Endpoint Credentials](02-credentials.md) | Discovery, E2E | Endpoint credentials, the `ebw_endpoint` MLS credential, MultiCredential binding |
 | 3 | [MLS Profile](03-mls.md) | E2E | Cipher suites, sessions, Commit logs, membership checks, message format, epoch authenticator |
 | 4 | [Delivery](04-delivery.md) | Delivery | JSON-RPC protocol between endpoints and RDSes and between RDSes |

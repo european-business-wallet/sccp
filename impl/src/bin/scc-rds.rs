@@ -59,6 +59,22 @@ enum Cmd {
         #[arg(long)]
         basic_only: bool,
     },
+    /// As an owner's RDS, suspend, reinstate or retire the owner with a
+    /// status operation (01-discovery.md §3.1).
+    OwnerStatus {
+        #[arg(long)]
+        dir: PathBuf,
+        #[arg(long)]
+        edd: String,
+        /// Trusted certificates (stand-in for the EU Trusted Lists).
+        #[arg(long)]
+        trust: PathBuf,
+        #[arg(long)]
+        owner: String,
+        /// active, suspended or retired.
+        #[arg(long)]
+        status: String,
+    },
     /// DEMO ONLY: make a running RDS treat a peer as unreachable (or, with
     /// --heal, reachable again), to simulate a network partition.
     Partition {
@@ -106,6 +122,12 @@ async fn main() -> Result<()> {
             let tls = scc::net::server_tls(&tls_cert, &tls_key).await?;
             tracing::info!("RDS {} listening on {listen}", rds.cfg.url);
             axum_server::bind_rustls(listen.parse::<std::net::SocketAddr>()?, tls).serve(app.into_make_service()).await?;
+        }
+        Cmd::OwnerStatus { dir, edd, trust, owner, status } => {
+            let edd = scc::edd::EddClient::new(&edd, scc::certs::TrustStore::load(&trust)?)?;
+            let status: scc::types::OwnerStatus = serde_json::from_value(serde_json::Value::String(status))?;
+            scc::owner::OwnerRds::load(&dir)?.set_status(&edd, &owner, status).await?;
+            println!("{owner}: status {}", status.as_str());
         }
         Cmd::Partition { rds, peer, heal } => {
             let http = scc::net::http_client()?;

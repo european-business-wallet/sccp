@@ -126,10 +126,11 @@ enum OwnerCmd {
         dir: PathBuf,
         #[arg(long)]
         edd: String,
-        /// Directory of the EBW provider that submits the owner's
-        /// operations (made with `owner provider-init`).
+        /// Directory of the home RDS (made with `scc-rds init`), which
+        /// submits the owner's operations. The demo stands in for
+        /// submitting through the RDS by using its seal key.
         #[arg(long)]
-        provider: PathBuf,
+        rds_dir: PathBuf,
         /// URL of the home RDS (its metadata).
         #[arg(long)]
         rds_url: String,
@@ -173,34 +174,10 @@ enum OwnerCmd {
         #[arg(long)]
         subject: String,
     },
-    /// As the owner's EBW provider, suspend, reinstate or retire the
-    /// owner with a status operation (01-discovery.md §3.1).
-    ProviderStatus {
-        /// Directory of the EBW provider (made with `owner provider-init`).
-        #[arg(long)]
-        provider: PathBuf,
-        #[arg(long)]
-        edd: String,
-        #[arg(long)]
-        owner: String,
-        /// active, suspended or retired.
-        #[arg(long)]
-        status: String,
-    },
     /// Print the owner's EBW URL.
     Url {
         #[arg(long)]
         dir: PathBuf,
-    },
-    /// Create an EBW provider's seal key and (self-signed demo)
-    /// certificate. The provider submits its owners' operations to the
-    /// EDD (01-discovery.md §3.6).
-    ProviderInit {
-        #[arg(long)]
-        dir: PathBuf,
-        /// Name of the EBW provider (used in its certificate subject).
-        #[arg(long)]
-        provider: String,
     },
 }
 
@@ -218,7 +195,7 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
         Cmd::Owner { cmd } => match cmd {
-            OwnerCmd::Init { dir, edd, provider, rds_url, identifier, policy } => {
+            OwnerCmd::Init { dir, edd, rds_dir, rds_url, identifier, policy } => {
                 let edd = scc::edd::EddClient::new(&edd, trust(&cli.trust)?)?;
                 let ids = identifier.iter().map(|i| Identifier::parse(i)).collect::<Result<Vec<_>>>()?;
                 let mut pols = BTreeMap::new();
@@ -226,7 +203,7 @@ async fn main() -> Result<()> {
                     let (r, v) = p.split_once('=').context("policy must be role=policy")?;
                     pols.insert(r.to_string(), AcceptancePolicy::parse(v)?);
                 }
-                let o = Owner::init(&dir, &edd, &provider, rds_url, ids, pols).await?;
+                let o = Owner::init(&dir, &edd, &rds_dir, rds_url, ids, pols).await?;
                 println!("{}", o.cfg.owner);
             }
             OwnerCmd::Issue { dir, request, out, roles, holder, validity } => {
@@ -246,17 +223,7 @@ async fn main() -> Result<()> {
                 o.publish_status(86400, Some(60)).await?;
                 println!("revoked {subject}");
             }
-            OwnerCmd::ProviderStatus { provider, edd, owner, status } => {
-                let edd = scc::edd::EddClient::new(&edd, trust(&cli.trust)?)?;
-                let status: scc::types::OwnerStatus = serde_json::from_value(serde_json::Value::String(status))?;
-                scc::owner::EbwProvider::load(&provider)?.set_status(&edd, &owner, status).await?;
-                println!("{owner}: status {}", status.as_str());
-            }
             OwnerCmd::Url { dir } => println!("{}", Owner::load(&dir)?.cfg.owner),
-            OwnerCmd::ProviderInit { dir, provider } => {
-                scc::owner::EbwProvider::init(&dir, &provider)?;
-                println!("EBW provider {provider}: seal key and certificate written to {}", dir.display());
-            }
         },
         Cmd::Init { dir, owner, rds, edd, roles, consent } => {
             Endpoint::init(&dir, &owner, &rds, &edd, roles, None)?;

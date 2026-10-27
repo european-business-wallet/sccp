@@ -8,7 +8,7 @@ info:
     CBOR bodies are described by CDDL rules in discovery.cddl. Each such
     body names its rule in `x-cddl`. Errors are Concise Problem Details
     (RFC 9290). Every operation except the EDD metadata requires mutual
-    TLS, as an EBW provider or an RDS (01-discovery.md §6).
+    TLS, as an RDS (01-discovery.md §6).
 servers:
   - url: https://edd.europa.eu
 tags:
@@ -41,7 +41,7 @@ paths:
     post:
       tags: [update]
       operationId: submitOperation
-      summary: Update (submit an update or status operation, sealed by the EBW provider)
+      summary: Update (submit an update or status operation, sealed by the RDS)
       requestBody:
         required: true
         content:
@@ -200,7 +200,7 @@ components:
   securitySchemes:
     mutualTLS:
       type: mutualTLS
-      description: An EBW provider or an RDS, with its qualified certificate (01-discovery.md §6).
+      description: An RDS, with its qualified certificate (01-discovery.md §6).
   parameters:
     url:
       name: url
@@ -225,7 +225,7 @@ components:
     Problem:
       description: |
         The request failed. Problem types: malformed-operation (400),
-        unauthorized-key (403), unauthorized-provider (403), invalid-seal (403),
+        unauthorized-key (403), unauthorized-rds (403), invalid-seal (403),
         stale-prev (409), ended (410), identifier-in-use (409),
         invalid-status-change (422).
       content:

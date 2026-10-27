@@ -64,7 +64,7 @@ pub struct EddConfig {
 
 #[derive(Clone, Debug)]
 struct Entry {
-    /// The submission, sealed by the EBW provider (§3.6); `sub.op` is the
+    /// The submission, sealed by the owner's RDS (§3.6); `sub.op` is the
     /// operation.
     sub: Submission,
     received_at: u64,
@@ -76,8 +76,9 @@ struct Entry {
     head: Vec<u8>,
     /// Its entry in the status list.
     head_idx: usize,
-    /// The owner's current EBW provider after this operation (§3.1).
-    provider: String,
+    /// The owner's current RDS after this operation (§3.1): the subject
+    /// of its seal certificate.
+    rds: String,
 }
 
 #[derive(Clone, Debug)]
@@ -110,8 +111,8 @@ struct EddState {
 pub struct Edd {
     pub cfg: EddConfig,
     pub sealer: Sealer,
-    /// Trusted EBW provider seal certificates (stand-in for the EU
-    /// Trusted Lists).
+    /// Trusted RDS seal certificates (stand-in for the EU Trusted
+    /// Lists).
     pub trust: TrustStore,
     state: Mutex<EddState>,
 }
@@ -179,7 +180,7 @@ impl Edd {
             .map(|(o, _)| o.clone())
     }
 
-    /// `POST /register` (§6.2). The EBW provider's seal vouches for the
+    /// `POST /register` (§6.2). The RDS's seal vouches for the
     /// identifiers (§4); the EDD checks that they are not bound elsewhere.
     pub fn register(&self, body: &[u8]) -> PResult<Vec<u8>> {
         let req: RegistrationRequest =
@@ -206,7 +207,7 @@ impl Edd {
                 signer_index: idx,
                 head: head.clone(),
                 head_idx,
-                provider: sub.provider(),
+                rds: sub.sealer(),
             }],
         };
         st.owners.insert(owner.clone(), rec);
@@ -232,19 +233,19 @@ impl Edd {
         let head = rec.head();
         let mut rec2 = rec.clone();
         let signer_index;
-        let mut provider = sub.provider();
+        let mut rds = sub.sealer();
         let pstate;
         if let OpBody::Status { .. } = &op.body {
-            // Sealed by the owner's current EBW provider (§3.1); never a
+            // Sealed by the owner's current RDS (§3.1); never a
             // recovery.
             if head.sub.op.hash() != prev {
                 return Err(Problem::new(409, "stale-prev", "a status operation must follow the head"));
             }
             let sealer = op.verify_seal(&self.trust, now()).map_err(|e| Problem::new(403, "invalid-seal", format!("{e:#}")))?;
-            if sealer != head.provider {
-                return Err(Problem::new(403, "unauthorized-provider", format!("{sealer} is not the owner's current EBW provider")));
+            if sealer != head.rds {
+                return Err(Problem::new(403, "unauthorized-rds", format!("{sealer} is not the owner's current RDS")));
             }
-            provider = head.provider.clone();
+            rds = head.rds.clone();
             pstate = head.sub.op.body.document().clone();
             signer_index = 0;
         } else if head.sub.op.hash() == prev {
@@ -278,7 +279,7 @@ impl Edd {
         st.status_list[rec.head().head_idx] = STATUS_INVALID;
         let seq = rec2.seq() + 1;
         let (head, head_idx) = self.issue_head(&mut st, owner, op.hash(), seq);
-        rec2.entries.push(Entry { sub: sub.clone(), received_at: now(), overridden: false, signer_index, head: head.clone(), head_idx, provider });
+        rec2.entries.push(Entry { sub: sub.clone(), received_at: now(), overridden: false, signer_index, head: head.clone(), head_idx, rds });
         st.owners.insert(owner.into(), rec2);
         Ok(head)
     }
@@ -422,7 +423,7 @@ impl EddClient {
     }
 
     /// Look up the EBW URL to which an identifier is bound, and check the
-    /// answer (§4): the EBW provider's seal, the identifier in the registry
+    /// answer (§4): the RDS's seal, the identifier in the registry
     /// document, and the head statement against the EDD status list.
     pub async fn lookup(&self, id: &Identifier) -> Result<Option<String>> {
         let Some(body) = crate::net::get_cbor(

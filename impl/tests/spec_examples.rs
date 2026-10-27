@@ -73,8 +73,7 @@ fn edd_trust() -> TrustStore {
     let head = Sign1::parse(&ex("head-statement.cbor")).unwrap();
     let rds_a = Artefact::parse(&ex("evidence-a1.cbor")).unwrap().cose.x5chain();
     let rds_b = Artefact::parse(&ex("evidence-b1.cbor")).unwrap().cose.x5chain();
-    let sub = Sign1::parse(&ex("submission.cbor")).unwrap();
-    TrustStore { edd: head.x5chain(), rds: vec![rds_a[0].clone(), rds_b[0].clone()], tsa: vec![], ebw: sub.x5chain() }
+    TrustStore { edd: head.x5chain(), rds: vec![rds_a[0].clone(), rds_b[0].clone()], tsa: vec![] }
 }
 
 #[test]
@@ -86,7 +85,7 @@ fn head_statement_and_lookup_verify() {
     let sl = StatusListToken::parse(&ex("edd-status-list.cbor")).unwrap();
     h.check_current(&sl, &trust, T0 + 10).unwrap();
     assert!(h.check_current(&sl, &trust, T0 + 2 * 86400).is_err(), "expired status list accepted");
-    // The status operation is sealed by A's EBW provider and changes only
+    // The status operation is sealed by A's RDS and changes only
     // the status of the update operation's registry document.
     let st_op = Operation::parse(&ex("status-op.cbor")).unwrap();
     st_op.verify_seal(&trust, T0).unwrap();

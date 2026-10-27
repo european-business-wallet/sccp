@@ -35,20 +35,17 @@ cargo build --quiet --bins
 BIN="$PWD/target/debug"
 EDD_BIN="$BIN/scc-edd"; RDS_BIN="$BIN/scc-rds"; EP="$BIN/scc-endpoint"; VERIFY="$BIN/scc-verifier"
 
-rm -rf "$WORK"; mkdir -p "$WORK"/{edd,rds-a,rds-b,ebw-a,ebw-b,pki,logs,owners,ep,bundles}
+rm -rf "$WORK"; mkdir -p "$WORK"/{edd,rds-a,rds-b,pki,logs,owners,ep,bundles}
 
 bold "PKI (demo stand-ins: self-signed seals, local TSA, configured trust anchors)"
 "$EDD_BIN" pki-tls --out "$WORK/pki" >/dev/null
 "$EDD_BIN" init --dir "$WORK/edd" >/dev/null
 "$RDS_BIN" init --dir "$WORK/rds-a" --name "RDS A" >/dev/null
 "$RDS_BIN" init --dir "$WORK/rds-b" --name "RDS B" >/dev/null
-"$EP" owner provider-init --dir "$WORK/ebw-a" --provider ebw-a.demo >/dev/null
-"$EP" owner provider-init --dir "$WORK/ebw-b" --provider ebw-b.demo >/dev/null
 "$EDD_BIN" pki-trust --out "$WORK/pki/trust.json" \
   --edd "$WORK/edd/seal-cert.der" \
   --rds "$WORK/rds-a/seal-cert.der" --rds "$WORK/rds-b/seal-cert.der" \
-  --tsa "$WORK/rds-a/tsa-cert.der" --tsa "$WORK/rds-b/tsa-cert.der" \
-  --ebw "$WORK/ebw-a/seal-cert.der" --ebw "$WORK/ebw-b/seal-cert.der" >/dev/null
+  --tsa "$WORK/rds-a/tsa-cert.der" --tsa "$WORK/rds-b/tsa-cert.der" >/dev/null
 export SCC_TLS_CA="$WORK/pki/ca.pem"
 export SCC_TRUST="$WORK/pki/trust.json"
 TLS=(--tls-cert "$WORK/pki/server.pem" --tls-key "$WORK/pki/server-key.pem")
@@ -77,10 +74,10 @@ if "$PY" -c "import jsonschema" 2>/dev/null; then
   done
 fi
 
-bold "Registering two EBW owners with the EDD (each through its EBW provider, which seals the submission)"
-A=$("$EP" owner init --dir "$WORK/owners/a" --edd "$EDD" --provider "$WORK/ebw-a" --rds-url "$RDSA" \
+bold "Registering two EBW owners with the EDD (each through its RDS, which seals the submission)"
+A=$("$EP" owner init --dir "$WORK/owners/a" --edd "$EDD" --rds-dir "$WORK/rds-a" --rds-url "$RDSA" \
     --identifier vat:DE123456789 --policy invoices=any)
-B=$("$EP" owner init --dir "$WORK/owners/b" --edd "$EDD" --provider "$WORK/ebw-b" --rds-url "$RDSB" \
+B=$("$EP" owner init --dir "$WORK/owners/b" --edd "$EDD" --rds-dir "$WORK/rds-b" --rds-url "$RDSB" \
     --identifier vat:SE556677889901 --policy invoices=quorum:2)
 echo "owner A: $A  (home RDS $RDSA)"
 echo "owner B: $B  (home RDS $RDSB)"
@@ -243,15 +240,15 @@ sleep 7
 sync a1 a2
 for e in b1 b3 b4; do "$EP" configure --dir "$WORK/ep/$e" --false-report none; done
 
-bold "Owner status: B's EBW provider suspends B with a status operation (doc 1 §3.1)"
-"$EP" owner provider-status --provider "$WORK/ebw-b" --edd "$EDD" --owner "$B" --status suspended
+bold "Owner status: B's RDS suspends B with a status operation (doc 1 §3.1)"
+"$RDS_BIN" owner-status --dir "$WORK/rds-b" --edd "$EDD" --trust "$SCC_TRUST" --owner "$B" --status suspended
 echo "waiting for the RDSes to refetch the EDD status list (doc 1 §5.3)..."
 sleep 6
 "$EP" send --dir "$WORK/ep/a1" --from-role purchasing --to "$B#invoices" --body "Order while suspended" \
   --id-out "$WORK/suspended-id" 2>&1 | tee "$WORK/suspended.out"
 grep -q "A.2 (-31109" "$WORK/suspended.out" || { echo "UNEXPECTED: message to a suspended owner not rejected"; exit 1; }
-step "The provider reinstates B; messages flow again"
-"$EP" owner provider-status --provider "$WORK/ebw-b" --edd "$EDD" --owner "$B" --status active
+step "RDS B reinstates B; messages flow again"
+"$RDS_BIN" owner-status --dir "$WORK/rds-b" --edd "$EDD" --trust "$SCC_TRUST" --owner "$B" --status active
 sleep 6
 M14=$(send a1 purchasing "$B#invoices" "Order 4716, after reinstatement")
 sleep 1

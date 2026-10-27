@@ -40,13 +40,12 @@ and validate objects produced by the implementation against
 
 The script builds the binaries and, in `target/demo/`:
 
-1. creates the demo PKI (TLS CA, EDD, RDS and EBW provider seal
-   certificates, TSA certificates, trust store);
+1. creates the demo PKI (TLS CA, EDD and RDS seal certificates, TSA certificates, trust store);
 2. starts the EDD and two RDSes from different providers on localhost
    ports over TLS, and checks their metadata against
    `rds-metadata.schema.json` (if Python `jsonschema` is available);
-3. registers two owners with the EDD, each through its EBW provider,
-   which seals the submission (A served by RDS A, B by RDS B, with an
+3. registers two owners with the EDD, each through its RDS, which
+   seals the submission (A served by RDS A, B by RDS B, with an
    acceptance policy `quorum:2` for B's `invoices` role);
 4. enrols two endpoints per owner: each endpoint makes a credential
    request, the owner issues a credential and publishes its status list,
@@ -76,9 +75,9 @@ The script builds the binaries and, in `target/demo/`:
 12. sends a message that the recipients falsely report as `invalid-epoch`
     (a demo switch): a group-state dispute. Then sends one that they take
     but never report on, giving E.2 `not-acknowledged`;
-13. has B's EBW provider suspend B with a status operation: the next
-    message to B is rejected with A.2 (`-31109`, owner not active). The
-    provider then reinstates B, and the next message is delivered;
+13. has B's RDS suspend B with a status operation (`scc-rds
+    owner-status`): the next message to B is rejected with A.2 (`-31109`,
+    owner not active). The RDS then reinstates B, and the next message is delivered;
 14. exports verification bundles (evidence package, session log, the
     endpoint's private data with its retained MLS state, EBW URL logs) and
     runs `scc-verifier` against the plaintexts: every delivered message
@@ -111,8 +110,7 @@ export SCC_TRUST=target/demo/pki/trust.json
 Owner and endpoint lifecycle:
 
 ```sh
-scc-endpoint owner provider-init --dir ebw --provider ebw-a.demo   # add its seal-cert.der to the trust store
-scc-endpoint owner init --dir own --edd https://localhost:18440 --provider ebw \
+scc-endpoint owner init --dir own --edd https://localhost:18440 --rds-dir target/demo/rds-a \
     --rds-url https://localhost:18441/scc-rds --policy invoices=any
 scc-endpoint init --dir ep1 --owner "$(scc-endpoint owner url --dir own)" \
     --rds https://localhost:18441/scc-rds --edd https://localhost:18440 --roles default,invoices
@@ -144,10 +142,10 @@ asks for), the received evidence artefacts, and the plaintext body.
 ## What is implemented
 
 - **Discovery (doc 1):** EBW URLs, operations and registry documents,
-  submissions sealed by the EBW provider, registration, updates with
-  recovery, status operations sealed by the EBW provider (`owner
-  provider-status`), head statements and the EDD status list, lookup by
-  identifier (vouched for by the EBW provider's seal), resolution, log
+  submissions sealed by the owner's RDS, registration, updates with
+  recovery, status operations sealed by the RDS (`scc-rds owner-status`),
+  head statements and the EDD status list, lookup by identifier (vouched
+  for by the RDS's seal), resolution, log
   auditing (`scc-edd`, `src/registry.rs`, `src/edd.rs`, `src/owner.rs`).
 - **Credentials (doc 2):** endpoint credentials (CWT), credential requests,
   status list tokens (OAuth Token Status List, CWT, ZLIB), the

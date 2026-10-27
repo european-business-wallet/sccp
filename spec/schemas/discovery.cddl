@@ -20,7 +20,7 @@ update-op = {
   registry-document,
 }
 
-status-op = {                                 ; sealed by the EBW provider (§3.1)
+status-op = {                                 ; sealed by the owner's RDS (§3.1)
   "type": "status",
   "prev": op-hash,
   registry-document,
@@ -54,7 +54,7 @@ acceptance-policies = {
 acceptance-policy = "any" / "all" / quorum
 quorum = [ "quorum", uint .ge 1 ]
 
-; ---- Submission by the EBW provider (§3.6) ----
+; ---- Submission by the RDS (§3.6) ----
 
 submission = [cose-protected, cose-unprotected, payload: bstr .cbor submission-body, cose-signature]
 

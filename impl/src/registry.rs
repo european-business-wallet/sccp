@@ -137,7 +137,7 @@ struct OpBodyWire {
 pub enum OpBody {
     Create(RegistryDocument),
     Update { prev: Vec<u8>, state: RegistryDocument },
-    /// Sealed by the owner's EBW provider (§3.1).
+    /// Sealed by the owner's RDS (§3.1).
     Status { prev: Vec<u8>, state: RegistryDocument },
 }
 
@@ -245,16 +245,16 @@ impl Operation {
         Operation::parse(&raw).expect("own operation parses")
     }
 
-    /// Seal a status operation with the EBW provider's seal (§3.1).
+    /// Seal a status operation with the RDS's seal (§3.1).
     pub fn seal(body: OpBody, sealer: &Sealer) -> Operation {
         Operation::parse(&sealer.seal(&body.encode())).expect("own operation parses")
     }
 
-    /// Verify the EBW provider's seal on a status operation (§3.1, §3.3
+    /// Verify the RDS's seal on a status operation (§3.1, §3.3
     /// item 2) as of `t`, and return the subject of its certificate.
     pub fn verify_seal(&self, trust: &TrustStore, t: u64) -> Result<String> {
         let chain = self.cose.x5chain();
-        let key = trust.check_chain(&chain, TrustKind::Ebw, t)?;
+        let key = trust.check_chain(&chain, TrustKind::Rds, t)?;
         self.cose.verify(&key)?;
         Ok(crate::certs::cert_subject(&chain[0]))
     }
@@ -289,7 +289,7 @@ pub struct SubmissionBody {
     pub submitted_at: u64,
 }
 
-/// An operation sealed by the owner's EBW provider for submission to the
+/// An operation sealed by the owner's RDS for submission to the
 /// EDD (§3.6).
 #[derive(Clone, Debug)]
 pub struct Submission {
@@ -322,16 +322,16 @@ impl Submission {
         Ok(Submission { raw: raw.to_vec(), cose, body, op })
     }
 
-    /// Verify the EBW provider's seal against the trusted provider
-    /// certificates, as of time `t`.
+    /// Verify the RDS's seal against the trusted RDS certificates, as of
+    /// time `t`.
     pub fn verify(&self, trust: &TrustStore, t: u64) -> Result<()> {
-        let key = trust.check_chain(&self.cose.x5chain(), TrustKind::Ebw, t)?;
+        let key = trust.check_chain(&self.cose.x5chain(), TrustKind::Rds, t)?;
         self.cose.verify(&key)
     }
 
-    /// The EBW provider that sealed the submission: the subject of its
+    /// The RDS that sealed the submission: the subject of its
     /// certificate.
-    pub fn provider(&self) -> String {
+    pub fn sealer(&self) -> String {
         self.cose.x5chain().first().map(|c| crate::certs::cert_subject(c)).unwrap_or_default()
     }
 }
@@ -451,7 +451,7 @@ impl LookupResponse {
             bail!("head statement does not name the operation in the submission");
         }
         sub.verify(trust, sub.body.submitted_at)
-            .map_err(|e| anyhow!("EBW provider seal: {e:#}"))?;
+            .map_err(|e| anyhow!("RDS seal: {e:#}"))?;
         let doc = sub.op.body.document().clone();
         if !doc.identifiers.contains(id) {
             bail!("registry document of {} does not list {}:{}", head.body.owner, id.id_type, id.value);
@@ -512,22 +512,21 @@ impl ResolvedDocument {
 /// Audit an EBW URL log (§6.4): the first entry is a create operation whose
 /// hash gives the EBW URL; each entry's submission seal verifies; each
 /// entry is validly signed against the registry document its `prev`
-/// names (or, for a status operation, sealed by the owner's current EBW
-/// provider) and follows the rules for `status`; the non-overridden
+/// names (or, for a status operation, sealed by the owner's current RDS)
+/// and follows the rules for `status`; the non-overridden
 /// entries form a chain. Returns, for each entry, the operation and the
 /// registry document it sets.
 pub fn audit_log(owner: &str, log: &[LogEntry], trust: &TrustStore) -> Result<Vec<(Operation, Option<RegistryDocument>, bool)>> {
     let mut out: Vec<(Operation, Option<RegistryDocument>, bool)> = Vec::new();
     let mut last_live: Option<Vec<u8>> = None;
-    // For each entry, the EBW provider that sealed the latest create or
-    // update operation on its chain (§3.1).
-    let mut providers: Vec<String> = Vec::new();
+    // For each entry, the RDS that sealed the latest create or update
+    // operation on its chain (§3.1).
+    let mut sealers: Vec<String> = Vec::new();
     for (i, e) in log.iter().enumerate() {
         let sub = Submission::parse(&e.submission).map_err(|err| anyhow!("entry {i}: {err:#}"))?;
         sub.verify(trust, e.received_at).map_err(|err| anyhow!("entry {i}: submission seal: {err:#}"))?;
-        let provider = sub.provider();
+        let mut current_rds = sub.sealer();
         let op = sub.op;
-        let mut current_provider = provider.clone();
         match &op.body {
             OpBody::Create(s) => {
                 if i != 0 {
@@ -548,10 +547,10 @@ pub fn audit_log(owner: &str, log: &[LogEntry], trust: &TrustStore) -> Result<Ve
                 let pstate = out[pos].1.as_ref().unwrap();
                 if let OpBody::Status { .. } = b {
                     let sealer = op.verify_seal(trust, e.received_at).map_err(|err| anyhow!("entry {i}: {err:#}"))?;
-                    if sealer != providers[pos] {
-                        bail!("entry {i}: status operation not sealed by the owner's current EBW provider");
+                    if sealer != sealers[pos] {
+                        bail!("entry {i}: status operation not sealed by the owner's current RDS");
                     }
-                    current_provider = providers[pos].clone();
+                    current_rds = sealers[pos].clone();
                 } else {
                     op.verify_with(pstate)?;
                 }
@@ -570,7 +569,7 @@ pub fn audit_log(owner: &str, log: &[LogEntry], trust: &TrustStore) -> Result<Ve
         }
         let st = op.body.document().clone();
         out.push((op, Some(st), e.overridden));
-        providers.push(current_provider);
+        sealers.push(current_rds);
     }
     if out.is_empty() {
         bail!("empty log");

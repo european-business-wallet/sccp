@@ -51,7 +51,7 @@ enum Cmd {
         /// Recovery window (§3.4), in seconds.
         #[arg(long, default_value_t = 604800)]
         recovery_window: u64,
-        /// Trust store with the EBW provider seal certificates (§3.6).
+        /// Trust store with the RDS seal certificates (§3.6).
         #[arg(long, env = "SCC_TRUST")]
         trust: PathBuf,
     },
@@ -68,9 +68,6 @@ enum Cmd {
         rds: Vec<PathBuf>,
         #[arg(long)]
         tsa: Vec<PathBuf>,
-        /// EBW provider seal certificates.
-        #[arg(long)]
-        ebw: Vec<PathBuf>,
         #[arg(long)]
         out: PathBuf,
     },
@@ -142,9 +139,9 @@ async fn main() -> Result<()> {
             scc::util::write_file(out.join("server-key.pem"), t.key_pem)?;
             println!("demo TLS CA and localhost certificate written to {}", out.display());
         }
-        Cmd::PkiTrust { edd, rds, tsa, ebw, out } => {
+        Cmd::PkiTrust { edd, rds, tsa, out } => {
             let rd = |v: Vec<PathBuf>| v.iter().map(scc::util::read_file).collect::<Result<Vec<_>>>();
-            let ts = scc::certs::TrustStore { edd: rd(edd)?, rds: rd(rds)?, tsa: rd(tsa)?, ebw: rd(ebw)? };
+            let ts = scc::certs::TrustStore { edd: rd(edd)?, rds: rd(rds)?, tsa: rd(tsa)? };
             scc::util::write_json(&out, &ts)?;
             println!("trust store written to {}", out.display());
         }

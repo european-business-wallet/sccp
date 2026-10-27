@@ -25,23 +25,21 @@ The EDD also signs:
   current.
 
 Operations are signed by the owner's update keys, except that the
-owner's EBW provider can suspend, reinstate or retire the owner with a
-**status operation**, which it seals. The EBW provider submits every
-operation to the EDD on the owner's behalf, and seals each one when it
-submits it (§3.6). Its seal also vouches for the owner's existing
-identifiers (§4).
+owner's RDS can suspend, reinstate or retire the owner with a
+**status operation**, which it seals. The RDS submits every operation to
+the EDD on the owner's behalf, and seals each one when it submits it
+(§3.6). Its seal also vouches for the owner's existing identifiers (§4).
 
 The scheme is based on the Public Ledger of Credentials (PLC) used by the
 AT Protocol. The main differences are CBOR/COSE encoding, the EDD in
-place of the PLC directory, provider seals on submissions, identifiers
-vouched for by the EBW provider, and status operations.
+place of the PLC directory, RDS seals on submissions, identifiers
+vouched for by the RDS, and status operations.
 
 ### 1.1 Trust in the EDD
 
 The EDD cannot forge or corrupt a registry document, because every
-operation is signed by an update key or sealed by the owner's EBW
-provider. Relying parties can check a
-registry document without trusting the EDD. The EDD is trusted only:
+operation is signed by an update key or sealed by the owner's RDS.
+Relying parties can check a registry document without trusting the EDD. The EDD is trusted only:
 
 1. not to refuse valid operations;
 2. not to serve stale registry documents, or withhold operations when
@@ -133,12 +131,12 @@ The signing key MUST be one of:
 - for an update operation: the `update_keys` of the registry document
   set by the operation named in `prev`.
 
-A status operation is instead sealed by the owner's current EBW
-provider: the provider that sealed the submission (§3.6) of the latest
-create or update operation. The signing key is the provider's seal key,
-and the protected header also carries `x5chain` (label 33) with its
-qualified certificate for electronic seals. The certificate MUST
-identify the same legal person as the one on that submission.
+A status operation is instead sealed by the owner's current RDS: the
+RDS that sealed the submission (§3.6) of the latest create or update
+operation. The signing key is the RDS's seal key, and the protected
+header also carries `x5chain` (label 33) with its qualified certificate
+for electronic seals. The certificate MUST identify the same legal
+person as the one on that submission.
 
 ### 3.2 Fields
 
@@ -157,7 +155,7 @@ rds-url = tstr .regexp "https://.+"
 ```
 
 **`identifiers`** — existing identifiers by which the owner is known,
-vouched for by the EBW provider that submits the operation (§4).
+vouched for by the RDS that submits the operation (§4).
 
 ```cddl
 identifier = {
@@ -201,8 +199,8 @@ sets `active`. After that, the status changes only as follows:
 
 | Change | Made by |
 |---|---|
-| `active` to `suspended`, and `suspended` to `active` | Status operation (EBW provider) |
-| `active` or `suspended` to `retired` | Status operation (EBW provider) |
+| `active` to `suspended`, and `suspended` to `active` | Status operation (RDS) |
+| `active` or `suspended` to `retired` | Status operation (RDS) |
 | `active` to `merged`, with `successor` | Update operation (owner) |
 | `active` to `closed` | Update operation (owner) |
 
@@ -273,8 +271,10 @@ to `closed`. The EDD MUST NOT accept later operations.
 
 ### 3.6 Submission
 
-The owner's EBW provider submits each operation to the EDD on the owner's
-behalf. It seals the operation in a **submission**, a COSE_Sign1:
+The owner's RDS submits each operation to the EDD on the owner's
+behalf. It is the RDS named in the operation's `rds`, so when an owner
+moves to another RDS, the new RDS submits the update. It seals the
+operation in a **submission**, a COSE_Sign1:
 
 ```cddl
 submission-body = {
@@ -284,24 +284,27 @@ submission-body = {
 }
 ```
 
-The protected header carries `x5chain` (label 33) with the provider's
-qualified certificate for electronic seals. The EDD MUST check that the
-seal verifies, and that the certificate was valid and qualified when the
-EDD received the submission, using the EU Trusted Lists.
+The protected header carries `x5chain` (label 33) with the RDS's
+qualified certificate for electronic seals, one of the evidence seal
+certificates in its metadata (doc 4 §3). The EDD MUST check that the
+seal verifies, that the certificate was valid and qualified when the EDD
+received the submission, using the EU Trusted Lists, and that the
+metadata at `rds` lists it.
 
-The seal records which provider submitted the operation, and vouches
+The seal records which RDS submitted the operation, and vouches
 for the identifiers in its registry document (§4). Except for a status
 operation, it does not authorize the operation: only the update key's
 signature does (§3.1). The EDD keeps the submission in the log (§6.4),
-so an auditor can see which provider submitted each operation.
+so an auditor can see which RDS submitted each operation.
 
 ## 4. Identifiers
 
-The owner's EBW provider identifies the owner, using the owner
-identification data issued under Article 8 of the draft EBW Regulation,
-and keeps that information correct (Article 7(6)(g)). By sealing a
-submission whose registry document lists an identifier, the provider
-vouches that the owner is the entity known by that identifier. Senders
+The owner's RDS identifies the owner, using the owner identification
+data issued under Article 8 of the draft EBW Regulation, and keeps that
+information correct. (The draft regulation gives this duty to the
+wallet's provider, in Article 7(6)(g). In SCC it falls to the RDS.) By
+sealing a submission whose registry document lists an identifier, the
+RDS vouches that the owner is the entity known by that identifier. Senders
 rely on that qualified seal, not on the EDD.
 
 The EDD keeps the binding unique. An identifier is **bound** to an EBW
@@ -340,11 +343,12 @@ The owner's lifecycle status is in its registry document (§3.2).
 | `closed` | The owner closed the EBW URL | As `retired`. |
 
 The owner sets `merged` and `closed` itself. Suspension, reinstatement
-and retirement are made by the owner's EBW provider with status
-operations (§3.1, §3.2). The draft EBW Regulation makes the provider
+and retirement are made by the owner's RDS with status operations
+(§3.1, §3.2). The draft EBW Regulation makes the wallet's provider
 responsible for revoking the wallet's validity when the owner
 temporarily or permanently ceases its activity (Article 6(2)(f)), and
-for reporting changes to the EDD (Article 10(5)). These are the cases in
+for reporting changes to the EDD (Article 10(5)). In SCC these duties
+fall to the RDS. These are the cases in
 which the owner cannot be relied on to sign, so the owner's update keys
 are not needed for them.
 
@@ -391,7 +395,7 @@ overrides (§3.4).
 Each token states its own validity period, which the EDD chooses. A
 longer one lets delivery continue through a longer EDD outage. A shorter
 one makes changes take effect sooner. Changes reach the EDD only as fast
-as EBW providers report them (one working day under Article 10(5) of the
+as RDSes report them (one working day under Article 10(5) of the
 draft EBW Regulation), so a validity much shorter than that gains little.
 
 ### 5.4 Use by RDSes
@@ -440,23 +444,18 @@ validity, and MUST NOT be relied on outside it. For other responses,
 clients follow the HTTP caching headers the EDD sends.
 
 **Access.** The draft EBW Regulation makes the EDD accessible only to EBW
-owners, their authorised representatives and EBW providers (Article
-10(4)). The EDD serves two kinds of client, each authenticated with
-mutual TLS:
-
-- **EBW providers**, with their qualified certificates. A provider
-  submits its owners' operations, and reads on behalf of its owners and
-  their endpoints. Owners and endpoints reach the EDD only through their
-  EBW provider.
-- **RDSes**, with their qualified certificates as qualified registered
-  delivery services (EU Trusted Lists). An RDS reads what it needs to
-  deliver messages and issue evidence: resolution, head statements, the
-  status list and lookup.
+owners, their authorised representatives and the providers of their
+wallets (Article 10(4)). The EDD serves only RDSes, authenticated with
+mutual TLS using their qualified certificates as qualified registered
+delivery services (EU Trusted Lists). An RDS submits its owners'
+operations, reads what it needs to deliver messages and issue evidence,
+and reads on behalf of its owners and their endpoints, in effect as
+their authorised representative. Owners and endpoints reach the EDD only
+through their RDS.
 
 The EDD MUST refuse every other request, except for the EDD metadata
 (§6.6), which is public. What the EDD returns is signed by the EDD or
-sealed by an EBW provider, so a provider that relays it cannot change it
-undetected.
+sealed by an RDS, so an RDS that relays it cannot change it undetected.
 
 ### 6.1 Resolution
 
@@ -492,7 +491,7 @@ submission. It returns the EBW URL and the first head statement.
 ```mermaid
 sequenceDiagram
     participant O as EBW owner
-    participant P as EBW provider
+    participant P as RDS
     participant EDD
     O->>O: generate update and credential keys
     O->>O: build and sign create operation
@@ -544,7 +543,7 @@ An auditor checks that:
    (§3.6);
 3. the head in a recent head statement is the last non-overridden entry.
 
-Auditors, who are EBW providers or RDSes (§6), SHOULD compare logs
+Auditors, who are RDSes (§6), SHOULD compare logs
 fetched at different times and from different vantage points. A log that shrinks, or two logs that disagree
 on an operation's successor, shows the EDD misbehaving.
 
@@ -559,7 +558,7 @@ statement.
 | Malformed submission or operation | 400 | `malformed-operation` |
 | Seal does not verify, or certificate not qualified | 403 | `invalid-seal` |
 | Bad signature or key not allowed | 403 | `unauthorized-key` |
-| Status operation not sealed by the owner's current EBW provider | 403 | `unauthorized-provider` |
+| Seal certificate not listed by the RDS named in `rds`, or status operation not sealed by the owner's current RDS | 403 | `unauthorized-rds` |
 | Registry document breaks the rules for `status` (§3.2) | 422 | `invalid-status-change` |
 | `prev` is not the head and recovery does not apply | 409 | `stale-prev` |
 | Identifier bound to another EBW URL | 409 | `identifier-in-use` |
@@ -640,13 +639,13 @@ Complete examples are in [`examples/`](examples/): `create-op.diag`,
   last status list token showing the old head statement as VALID
   expires. The EDD controls this delay through the validity it gives its
   tokens.
-- **Status operations.** The owner's EBW provider can suspend,
-  reinstate or retire the owner without the owner's keys, as the draft
-  EBW Regulation requires. It cannot make any other change. Its
-  seal on each status operation makes it accountable for the change, and
-  the operation stays in the public log.
-- **Privacy.** The registry document is visible to every EBW provider and
-  RDS (§6), not to the public. It names the RDS, the identifiers and role
+- **Status operations.** The owner's RDS can suspend, reinstate or
+  retire the owner without the owner's keys, as the draft EBW Regulation
+  requires. It cannot make any other change. Its seal on each status
+  operation makes it accountable for the change, and the operation stays
+  in the log.
+- **Privacy.** The registry document is visible to every RDS (§6), not
+  to the public. It names the RDS, the identifiers and role
   names used in policies. It does not list
   endpoints or holders. Endpoint revocation is not recorded here but in
   status lists (doc 2 §5.3).

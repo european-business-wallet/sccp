@@ -9,10 +9,10 @@ use scc::credential::{StatusListToken, STATUS_INVALID, STATUS_VALID};
 use scc::types::{AcceptancePolicy, Identifier, OwnerStatus};
 use std::collections::BTreeMap;
 
-/// A test EBW provider's sealer.
-fn provider() -> Sealer {
+/// A test RDS's seal key.
+fn rds() -> Sealer {
     let key = PrivateKey::generate_ed25519();
-    let cert = certs::self_signed_seal_cert(&key, "ebw", "test", 10).unwrap();
+    let cert = certs::self_signed_seal_cert(&key, "rds", "test", 10).unwrap();
     Sealer { key, chain: vec![cert] }
 }
 
@@ -24,7 +24,7 @@ fn sub(p: &Sealer, op: &Operation) -> Vec<u8> {
 fn edd(p: &Sealer) -> (Edd, TrustStore) {
     let key = PrivateKey::generate_ed25519();
     let cert = certs::self_signed_seal_cert(&key, "edd", "test", 10).unwrap();
-    let trust = TrustStore { edd: vec![cert.clone()], ebw: p.chain.clone(), ..Default::default() };
+    let trust = TrustStore { edd: vec![cert.clone()], rds: p.chain.clone(), ..Default::default() };
     let cfg = EddConfig {
         base_url: "https://edd.test".into(),
         recovery_window: 3600,
@@ -65,7 +65,7 @@ fn register(edd: &Edd, trust: &TrustStore, p: &Sealer, ukeys: &[PrivateKey], vat
 
 #[test]
 fn register_update_recover() {
-    let p = provider();
+    let p = rds();
     let (edd, trust) = edd(&p);
     let ukeys: Vec<PrivateKey> = (0..2).map(|_| PrivateKey::generate_ed25519()).collect();
     let (owner, create) = register(&edd, &trust, &p, &ukeys, "DE1");
@@ -92,14 +92,14 @@ fn register_update_recover() {
     let other = PrivateKey::generate_ed25519();
     let u_bad = Operation::sign(OpBody::Update { prev: u1.hash(), state: state(&ukeys, "DE1") }, &other);
     assert_eq!(edd.update(&owner, &sub(&p, &u_bad)).unwrap_err().status, 403);
-    // A submission sealed by an untrusted provider.
+    // A submission sealed by an untrusted RDS.
     let u_seal = Operation::sign(OpBody::Update { prev: u1.hash(), state: state(&ukeys, "DE1") }, &ukeys[1]);
-    let e = edd.update(&owner, &sub(&provider(), &u_seal)).unwrap_err();
+    let e = edd.update(&owner, &sub(&rds(), &u_seal)).unwrap_err();
     assert_eq!((e.status, e.ptype), (403, "invalid-seal"));
     // An identifier bound to the other owner.
     let u_id = Operation::sign(OpBody::Update { prev: u1.hash(), state: state(&ukeys, "DE2") }, &ukeys[1]);
     assert_eq!(edd.update(&owner, &sub(&p, &u_id)).unwrap_err().ptype, "identifier-in-use");
-    // Lookup finds the owner, through its provider-sealed head operation (§4).
+    // Lookup finds the owner, through its RDS-sealed head operation (§4).
     let lr: registry::LookupResponse = cbor::from_slice(&edd.lookup("vat", "DE2").unwrap()).unwrap();
     let id2 = Identifier { id_type: "vat".into(), value: "DE2".into() };
     assert_eq!(lr.check(&id2, &trust, scc::util::now()).unwrap().0, owner2);
@@ -118,7 +118,7 @@ fn register_update_recover() {
     let r_doc = r.body.document().clone();
     let with_status = |s: OwnerStatus| RegistryDocument { status: s, ..r_doc.clone() };
 
-    // The EBW provider suspends the owner with a status operation (§3.1).
+    // The owner's RDS suspends the owner with a status operation (§3.1).
     let s1 = Operation::seal(OpBody::Status { prev: r.hash(), state: with_status(OwnerStatus::Suspended) }, &p);
     let h_r = HeadStatement::parse(&edd.head(&owner).unwrap()).unwrap();
     let h_s1 = HeadStatement::parse(&edd.update(&owner, &sub(&p, &s1)).unwrap()).unwrap();
@@ -149,7 +149,7 @@ fn register_update_recover() {
     // A status operation cannot be overridden by recovery.
     let u_rec = Operation::sign(OpBody::Update { prev: r.hash(), state: with_status(OwnerStatus::Active) }, &ukeys[0]);
     assert_eq!(edd.update(&owner, &sub(&p, &u_rec)).unwrap_err().status, 409);
-    // The provider reinstates the owner, who then closes the EBW URL.
+    // The RDS reinstates the owner, who then closes the EBW URL.
     let s2 = Operation::seal(OpBody::Status { prev: s1.hash(), state: with_status(OwnerStatus::Active) }, &p);
     edd.update(&owner, &sub(&p, &s2)).unwrap();
     let d = Operation::sign(OpBody::Update { prev: s2.hash(), state: with_status(OwnerStatus::Closed) }, &ukeys[0]);

@@ -84,15 +84,12 @@ pub struct TrustStore {
     /// EDD seal certificates (DER, base64url).
     #[serde(with = "crate::util::b64vec", default)]
     pub edd: Vec<Vec<u8>>,
-    /// Qualified RDS seal certificates.
+    /// Qualified RDS seal certificates, for evidence and EDD submissions.
     #[serde(with = "crate::util::b64vec", default)]
     pub rds: Vec<Vec<u8>>,
     /// Timestamping authority certificates.
     #[serde(with = "crate::util::b64vec", default)]
     pub tsa: Vec<Vec<u8>>,
-    /// Qualified EBW provider seal certificates (01-discovery.md §3.6).
-    #[serde(with = "crate::util::b64vec", default)]
-    pub ebw: Vec<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -100,7 +97,6 @@ pub enum TrustKind {
     Edd,
     Rds,
     Tsa,
-    Ebw,
 }
 
 impl TrustStore {
@@ -116,7 +112,6 @@ impl TrustStore {
             TrustKind::Edd => &self.edd,
             TrustKind::Rds => &self.rds,
             TrustKind::Tsa => &self.tsa,
-            TrustKind::Ebw => &self.ebw,
         };
         // Demo certificates are self-signed, so the chain is one
         // certificate that must itself be a trust anchor.
