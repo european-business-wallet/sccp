@@ -48,23 +48,30 @@
       "minItems": 1,
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Supported protocol versions, most preferred first (04-delivery.md \u00a73.1).",
+      "uniqueItems": true
     },
     "endpoints": {
       "type": "object",
-      "required": [
-        "client",
-        "federation"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "client": {
-          "type": "string",
-          "pattern": "^wss://"
-        },
-        "federation": {
-          "type": "string",
-          "pattern": "^https://"
+      "description": "Endpoints for each protocol version in versions (04-delivery.md \u00a73.1).",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "client",
+          "federation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "type": "string",
+            "pattern": "^wss://"
+          },
+          "federation": {
+            "type": "string",
+            "pattern": "^https://"
+          }
         }
       }
     },

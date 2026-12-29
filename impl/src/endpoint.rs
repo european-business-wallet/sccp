@@ -376,10 +376,11 @@ impl Endpoint {
             .json()
             .await
             .context("RDS metadata")?;
-        let ws = WsClient::connect(&md.endpoints.client).await?;
+        let (version, eps) = md.select(&self.trust.versions)?;
+        let ws = WsClient::connect(&eps.client).await?;
         let me = self.me()?;
         let r: ConnectResult = rpc::params(
-            ws.call("scc.connect", to_value(&ConnectParams { versions: vec![VERSION.into()], owner: me.owner.clone(), subject: me.subject.clone() }))
+            ws.call("scc.connect", to_value(&ConnectParams { versions: vec![version], owner: me.owner.clone(), subject: me.subject.clone() }))
                 .await
                 .map_err(rpc_err)?,
         )

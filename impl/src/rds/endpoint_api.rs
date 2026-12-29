@@ -331,6 +331,7 @@ impl Rds {
         let t = now();
         let body = CommitFailureEvidence {
             v: 1,
+            protocol: crate::delivery::VERSION.into(),
             evidence_id: random_bytes(16),
             event: evidence::COMMIT_FAILURE_EVENT.into(),
             issuer: self.issuer(),

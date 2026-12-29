@@ -74,7 +74,7 @@ fn edd_trust() -> TrustStore {
     let head = Sign1::parse(&ex("head-statement.cbor")).unwrap();
     let rds_a = Artefact::parse(&ex("evidence-a1.cbor")).unwrap().cose.x5chain();
     let rds_b = Artefact::parse(&ex("evidence-b1.cbor")).unwrap().cose.x5chain();
-    TrustStore { edd: head.x5chain(), rds: vec![rds_a[0].clone(), rds_b[0].clone()], tsa: vec![] }
+    TrustStore { edd: head.x5chain(), rds: vec![rds_a[0].clone(), rds_b[0].clone()], tsa: vec![], ..Default::default() }
 }
 
 #[test]
@@ -198,4 +198,26 @@ fn invalid_examples_are_rejected() {
     assert!(Credential::parse(&ex("invalid/credential-no-status.cbor")).is_err());
     assert!(HeadStatement::parse(&ex("invalid/head-statement-bad-owner.cbor")).is_err());
     assert!(Artefact::parse(&ex("invalid/evidence-bad-event.cbor")).is_err());
+}
+
+#[test]
+fn rds_metadata_version_policy() {
+    use scc::certs::VersionPolicy;
+    use scc::delivery::RdsMetadata;
+    let raw = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/examples/json/rds-metadata.json")).unwrap();
+    let md: RdsMetadata = serde_json::from_slice(&raw).unwrap();
+    // The default policy requires scc/1, which the example supports
+    // (04-delivery.md §3.1).
+    let (v, eps) = md.select(&VersionPolicy::default()).unwrap();
+    assert_eq!(v, "scc/1");
+    assert_eq!(eps.federation, "https://rds.example-provider.eu/scc/1/federation");
+    // An RDS without a Required version, or with a Forbidden one, is refused.
+    let req2 = VersionPolicy { required: vec!["scc/1".into(), "scc/2".into()], forbidden: vec![] };
+    assert!(md.select(&req2).is_err());
+    let forb = VersionPolicy { required: vec!["scc/2".into()], forbidden: vec!["scc/1".into()] };
+    assert!(md.select(&forb).is_err());
+    // A version listed without endpoints is refused.
+    let mut md2 = md.clone();
+    md2.versions.push("scc/2".into());
+    assert!(md2.check_versions(&VersionPolicy::default()).is_err());
 }

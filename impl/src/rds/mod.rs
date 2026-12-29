@@ -110,6 +110,8 @@ pub struct ReservationRec {
 #[derive(Clone, Debug)]
 pub struct PeerRef {
     pub url: String,
+    /// The protocol version selected for this peer (doc 4 §3.1).
+    pub version: String,
     pub federation: String,
     pub metadata: RdsMetadata,
 }
@@ -284,7 +286,7 @@ impl Rds {
             },
             trust_domains: vec!["eu-qualified".into()],
             versions: vec![VERSION.into()],
-            endpoints: RdsEndpoints { client: self.client_url(), federation: self.federation_url() },
+            endpoints: [(VERSION.to_string(), RdsEndpoints { client: self.client_url(), federation: self.federation_url() })].into(),
             cipher_suites: vec![1, 2],
             consignment_modes: self.cfg.consignment_modes.clone(),
             max_message_size: self.cfg.max_message_size,
@@ -340,7 +342,12 @@ impl Rds {
         }
         .await
         .map_err(|e| RpcError::internal(format!("RDS metadata {url}: {e:#}")))?;
-        let p = PeerRef { url: url.into(), federation: md.endpoints.federation.clone(), metadata: md };
+        // The peer must follow the version policy; its endpoints are those
+        // of the version selected (doc 4 §3.1).
+        let (version, eps) = md
+            .select(&self.trust.versions)
+            .map_err(|e| RpcError::new(rpc::E_PEER_UNREACHABLE, format!("RDS {url}: {e:#}")))?;
+        let p = PeerRef { url: url.into(), version, federation: eps.federation, metadata: md };
         self.peers.lock().unwrap().insert(url.into(), p.clone());
         Ok(p)
     }

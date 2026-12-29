@@ -9,6 +9,10 @@ use crate::util::{b64, b64opt, b64vec};
 
 pub const VERSION: &str = "scc/1";
 
+/// The protocol versions this implementation supports, most preferred
+/// first (04-delivery.md §3.1).
+pub const SUPPORTED_VERSIONS: &[&str] = &[VERSION];
+
 /// Delivery metadata sent in clear beside the ciphertext (doc 3 §7.3).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -419,7 +423,8 @@ pub struct RdsMetadata {
     pub governing_body: GoverningBody,
     pub trust_domains: Vec<String>,
     pub versions: Vec<String>,
-    pub endpoints: RdsEndpoints,
+    /// Endpoints for each version in `versions` (§3.1).
+    pub endpoints: BTreeMap<String, RdsEndpoints>,
     pub cipher_suites: Vec<u16>,
     pub consignment_modes: Vec<Consignment>,
     pub max_message_size: u64,
@@ -430,4 +435,37 @@ pub struct RdsMetadata {
     pub scheduled_delivery: bool,
     pub assurance: AssuranceLevels,
     pub evidence: EvidenceInfo,
+}
+
+impl RdsMetadata {
+    /// Check the RDS against the channel's version policy (§3.1): it
+    /// supports every Required version and no Forbidden one, and lists
+    /// endpoints for each version it supports.
+    pub fn check_versions(&self, policy: &crate::certs::VersionPolicy) -> anyhow::Result<()> {
+        for v in &self.versions {
+            if !self.endpoints.contains_key(v) {
+                anyhow::bail!("RDS metadata lists version {v} without endpoints");
+            }
+            if policy.forbidden.contains(v) {
+                anyhow::bail!("RDS supports forbidden version {v}");
+            }
+        }
+        for v in policy.required() {
+            if !self.versions.iter().any(|x| x == v) {
+                anyhow::bail!("RDS does not support required version {v}");
+            }
+        }
+        Ok(())
+    }
+
+    /// The most preferred version that this implementation and the RDS
+    /// both support, and the RDS's endpoints for it (§3.1).
+    pub fn select(&self, policy: &crate::certs::VersionPolicy) -> anyhow::Result<(String, RdsEndpoints)> {
+        self.check_versions(policy)?;
+        SUPPORTED_VERSIONS
+            .iter()
+            .find(|v| !policy.forbidden.iter().any(|f| f == *v) && self.versions.iter().any(|x| x == *v))
+            .and_then(|v| self.endpoints.get(*v).map(|e| (v.to_string(), e.clone())))
+            .ok_or_else(|| anyhow::anyhow!("no protocol version in common with the RDS"))
+    }
 }

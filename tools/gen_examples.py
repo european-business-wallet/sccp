@@ -318,7 +318,7 @@ def evid(n):
 
 
 def message_evidence(n, code, issuer, t, mref=None, **extra):
-    body = {"v": 1, "evidence_id": evid(n), "event": ETSI + EVENTS[code], "issuer": issuer,
+    body = {"v": 1, "protocol": "scc/1", "evidence_id": evid(n), "event": ETSI + EVENTS[code], "issuer": issuer,
             "event_time": t, "message": mref or message_ref, "mls": mls_ref,
             "heads": [head_a, head_b],
             "sender_assurance": sender_assurance}
@@ -458,7 +458,7 @@ cf_report = endpoint_statement(ep_b2_key, cred_b2, {
 })
 write("commit-failure-report", cf_report, "signed-commit-failure-report")
 x2 = artefact(rds_b_key, rds_b_cert, {
-    "v": 1, "evidence_id": evid(10), "event": "urn:ebw:scc:event:CommitFailure",
+    "v": 1, "protocol": "scc/1", "evidence_id": evid(10), "event": "urn:ebw:scc:event:CommitFailure",
     "issuer": issuer_b, "event_time": sent_at + 2001, "session_id": session_id,
     "commit_ref": commit_ref, "group_context": group_context(7), "report": cf_report,
 })
@@ -656,8 +656,8 @@ def write_json(name, obj, schema):
 write_json("rds-metadata", {
     "governing_body": {"name": "Example Provider SE", "identifier": "urn:ebw:euid:DEHRB.HRB999999"},
     "trust_domains": ["eu-qualified"], "versions": ["scc/1"],
-    "endpoints": {"client": "wss://rds.example-provider.eu/scc",
-                  "federation": "https://rds.example-provider.eu/scc/federation"},
+    "endpoints": {"scc/1": {"client": "wss://rds.example-provider.eu/scc/1",
+                            "federation": "https://rds.example-provider.eu/scc/1/federation"}},
     "cipher_suites": [1, 2], "consignment_modes": ["basic", "consented"],
     "max_message_size": 26214400, "max_ttl": 2592000, "session_idle_limit": 31536000,
     "max_clock_skew": 300,

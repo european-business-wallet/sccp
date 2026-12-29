@@ -13,7 +13,7 @@
         "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
       },
       "prev": [
-        h'05ae41861f2a2014d7b3fa61d7127d47067229d30ed539a3ac16beaf3101345a'
+        h'3e8304ffe7527d43c14d416e051950bfcfb2f3a4e0c3c3091ef7411bacdd92a0'
       ],
       "event": "http://uri.etsi.org/19522/Event/NotificationDelivered",
       "heads": [
@@ -86,6 +86,7 @@
         "owner": "ebw:heotmsu3jvf2a27hrusfkh7s",
         "subject": "Bx4nW8sYt2Qe"
       },
+      "protocol": "scc/1",
       "statuses": [
         << 18([
           << {
@@ -145,7 +146,7 @@
         }
       }
     } >>,
-    h'f9cd35ab1c7105cbdceaf46abb98758b8d0ffc19913d50329c31d345117c7a973723b3508aacd137b4c53e704178e8c8308bf3e03f81627bdb05b6b75b308a0e'
+    h'cc458ff9d6b7578ad65c20a5a1d0563565f045029ae1e627b6b25085e1aede2cc181092b64df8fee23917292b27ed22f668472678bbd703457e1ed2cdfc4d707'
   ] >>,
-  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a1f04c4ab1e91cf9605cb4e2fadf23c8d6c982663ef15017bc2eff246e2924774'
+  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a3d6e94aa8c4afa39b6f55810809282ad410bc3683dc3803eef7c7c2986667018'
 ]

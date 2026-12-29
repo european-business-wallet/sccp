@@ -90,6 +90,33 @@ pub struct TrustStore {
     /// Timestamping authority certificates.
     #[serde(with = "crate::util::b64vec", default)]
     pub tsa: Vec<Vec<u8>>,
+    /// The channel's protocol version policy (04-delivery.md §3.1).
+    #[serde(default)]
+    pub versions: VersionPolicy,
+}
+
+/// The recognised protocol versions marked Required or Forbidden
+/// (04-delivery.md §3.1). Versions in neither list are optional. Part of
+/// the channel's common interoperability policy, distributed here with
+/// the trust anchors.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct VersionPolicy {
+    /// Versions every RDS must support. Empty means `scc/1`.
+    #[serde(default)]
+    pub required: Vec<String>,
+    /// Versions no RDS may support.
+    #[serde(default)]
+    pub forbidden: Vec<String>,
+}
+
+impl VersionPolicy {
+    pub fn required(&self) -> Vec<&str> {
+        if self.required.is_empty() {
+            vec![crate::delivery::VERSION]
+        } else {
+            self.required.iter().map(|s| s.as_str()).collect()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

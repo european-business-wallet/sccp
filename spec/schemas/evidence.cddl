@@ -19,6 +19,7 @@ evidence-body = message-evidence / commit-failure-evidence / evidence-package
 
 message-evidence = {
   "v": 1,
+  "protocol": protocol-version,   ; version under which the issuer acted
   "evidence_id": evidence-id,
   "event": message-event,
   "issuer": issuer,
@@ -39,6 +40,8 @@ message-evidence = {
   ? "eligible_holders": uint,     ; C.1: holders that could accept
   ? "submission_statement": bstr .cbor signed-submission-statement,  ; A.1, A.2
 }
+
+protocol-version = tstr .regexp "scc/[0-9]+"   ; doc 4 §3.1
 
 issuer = {
   "rds": tstr,                    ; RDS URL
@@ -105,6 +108,7 @@ message-event = "http://uri.etsi.org/19522/Event/SubmissionAcceptance"          
 
 commit-failure-evidence = {
   "v": 1,
+  "protocol": protocol-version,
   "evidence_id": evidence-id,
   "event": "urn:ebw:scc:event:CommitFailure",
   "issuer": issuer,

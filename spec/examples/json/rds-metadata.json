@@ -10,8 +10,10 @@
     "scc/1"
   ],
   "endpoints": {
-    "client": "wss://rds.example-provider.eu/scc",
-    "federation": "https://rds.example-provider.eu/scc/federation"
+    "scc/1": {
+      "client": "wss://rds.example-provider.eu/scc/1",
+      "federation": "https://rds.example-provider.eu/scc/1/federation"
+    }
   },
   "cipher_suites": [
     1,

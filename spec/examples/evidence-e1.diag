@@ -13,7 +13,7 @@
         "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
       },
       "prev": [
-        h'7b98c2bfb6d78909ab06de110329babb67ad7fa9d4fe1af25715ebc11ca29c6a'
+        h'120843cbe57c2792dab365c185d5c06ae2cba2f62f1e782d282cc27b843a1be6'
       ],
       "event": "http://uri.etsi.org/19522/Event/ContentHandover",
       "heads": [
@@ -143,6 +143,7 @@
         "owner": "ebw:heotmsu3jvf2a27hrusfkh7s",
         "subject": "Bx4nW8sYt2Qe"
       },
+      "protocol": "scc/1",
       "statuses": [
         << 18([
           << {
@@ -221,7 +222,7 @@
         }
       }
     } >>,
-    h'29d428a8b9f5318c3703ee3dc1707646505a22d9b62901e970ca1ff178c61c3faa31cfc356f52db4de5af7b6e765412ecab4810f7ee94bdb25088a011e6dac09'
+    h'5e8c9551a38030491b97db02ff349d646ee5de7938e298f21eb2f1f6f733f88a2f8ac76ccf327b1701568254ee238f5aa3ba4431b0384955fd5497de64690e03'
   ] >>,
-  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a47129c3eecc121b69de55a0df8805f90168e04e58866e41b5624dc4247cee202'
+  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3ae02c1071f8ec17b627c31e9366a26958ed8f455291029dc0a1324b4e751494ef'
 ]

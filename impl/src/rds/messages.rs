@@ -131,6 +131,7 @@ impl Rds {
         let t = now();
         let body = MessageEvidence {
             v: 1,
+            protocol: crate::delivery::VERSION.into(),
             evidence_id: random_bytes(16),
             event: event.uri(),
             issuer: self.issuer(),

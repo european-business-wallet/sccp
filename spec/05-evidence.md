@@ -88,6 +88,7 @@ Every ETSI event uses this body:
 ```cddl
 message-evidence = {
   "v": 1,
+  "protocol": protocol-version,   ; version under which the issuer acted
   "evidence_id": evidence-id,
   "event": message-event,
   "issuer": issuer,
@@ -108,6 +109,8 @@ message-evidence = {
   ? "eligible_holders": uint,     ; C.1: holders that could accept
   ? "submission_statement": bstr .cbor signed-submission-statement,  ; A.1, A.2
 }
+
+protocol-version = tstr .regexp "scc/[0-9]+"   ; doc 4 §3.1
 
 issuer = {
   "rds": tstr,                    ; RDS URL
@@ -161,6 +164,11 @@ handover = {
 
 - `message` is the same in every artefact for one message. The verifier
   MUST check this.
+- `v` is the version of the evidence format. `protocol` is the SCC
+  protocol version under which the issuer handled the event (doc 4
+  §3.1): for B events, the version selected for the peer. A verifier
+  MUST know the version to verify the evidence. A version that the
+  policy later marks Forbidden does not make earlier evidence invalid.
 - `envelope_hash` is SHA-256 of the encoded `MLSMessage`. Every RDS
   computes it from the bytes it handled.
 - `mls.group_context` is taken from the issuing RDS's **own** Commit log,
@@ -256,6 +264,7 @@ and has no EN 319 522 event. It uses the same artefact format.
 ```cddl
 commit-failure-evidence = {
   "v": 1,
+  "protocol": protocol-version,
   "evidence_id": evidence-id,
   "event": "urn:ebw:scc:event:CommitFailure",
   "issuer": issuer,
@@ -730,7 +739,7 @@ Evidence components (EN 319 522-2 clause 8, Table 13):
 | M03 Submission date and time | A events | `message.sent_at` |
 | M04 External system | F events | Not used; SCC has no gateways |
 | M05 External ERDS | B events | `peer` |
-| E01 Extensions | Optional | `mls`, `heads`, `prev`, `endpoint`, `handovers`, `decisions`, `reports`, `eligible_holders`, `submission_statement` |
+| E01 Extensions | Optional | `protocol`, `mls`, `heads`, `prev`, `endpoint`, `handovers`, `decisions`, `reports`, `eligible_holders`, `submission_statement` |
 
 ## 10. Security considerations
 

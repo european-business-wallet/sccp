@@ -225,6 +225,8 @@ impl Reason {
 #[serde(deny_unknown_fields)]
 pub struct MessageEvidence {
     pub v: u64,
+    /// The protocol version under which the issuer handled the event (§3.2).
+    pub protocol: String,
     #[serde(with = "serde_bytes")]
     pub evidence_id: Vec<u8>,
     pub event: String,
@@ -295,6 +297,8 @@ impl MessageEvidence {
 #[serde(deny_unknown_fields)]
 pub struct CommitFailureEvidence {
     pub v: u64,
+    /// The protocol version under which the issuer handled the event (§3.2).
+    pub protocol: String,
     #[serde(with = "serde_bytes")]
     pub evidence_id: Vec<u8>,
     pub event: String,

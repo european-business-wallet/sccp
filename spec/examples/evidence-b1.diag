@@ -14,7 +14,7 @@
       },
       "peer": "https://rds.example-provider.eu/scc-rds",
       "prev": [
-        h'd35e68b46a267d4102518d03f4ca05a6d04314efbdfdf49a378aea796bf8be56'
+        h'464a2c0e47dd678c620534465951150e8e1f58c870e5d3cd5fa8fa1d01fe43f8'
       ],
       "event": "http://uri.etsi.org/19522/Event/RelayAcceptance",
       "heads": [
@@ -83,6 +83,7 @@
         "envelope_hash": h'cb16e5b7d31b6774db03d912a33fd4a8c8231f65e09afd33470a73349810493e',
         "plaintext_hash": h'3d94d4bb53dcd66974cb55333e5fc57b1709bf235ed2128dbb380cdf4b3f640c'
       },
+      "protocol": "scc/1",
       "statuses": [
         << 18([
           << {
@@ -121,7 +122,7 @@
         }
       }
     } >>,
-    h'78a92d31a9f48b43c189c57daad1a149fdcff0f1fa42aa12b313c2face6c548b7e4cd14642344c275a2a143705f3908269a1973f602d2111ca62fcfac21e2c01'
+    h'c61622882e51e3e095f647fa766fd2959ffbe7021ea6c3ff4a5d3db16fb9bc9d591e170bc16f72bcade90057c26fae69fd0fa0a8194bb806ede67a2006242601'
   ] >>,
-  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a9964d0269f978452fb353b82c34bcb9a8c348153d083a8c78bdec716e5cb853b'
+  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a722fa1766cb317078faaa43b18aada1925e1509af7d19fbe6fd6102cd83904ea'
 ]

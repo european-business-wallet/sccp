@@ -231,6 +231,12 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
                 problems.push(format!("status list token: {e:#}"));
             }
         }
+        // The evidence names the protocol version it was issued under, and
+        // this verifier must know it (05 §3.2). A version later marked
+        // Forbidden does not invalidate earlier evidence.
+        if !crate::delivery::SUPPORTED_VERSIONS.contains(&body.protocol.as_str()) {
+            problems.push(format!("unknown protocol version {}", body.protocol));
+        }
         items.push(Item { art, body, event });
         let item = items.last().unwrap();
         for raw in item.body.reports.iter().flatten() {

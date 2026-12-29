@@ -13,7 +13,7 @@
         "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
       },
       "prev": [
-        h'c709199c0efdfe6d338a95c12c46bad28c69ea72042434a0f920fb92a236f2fe'
+        h'25e4cf931b24ebd828a8c36abed46db2263dce03cd4c3cddd17a16117210626a'
       ],
       "event": "http://uri.etsi.org/19522/Event/ContentConsignment",
       "heads": [
@@ -82,6 +82,7 @@
         "envelope_hash": h'cb16e5b7d31b6774db03d912a33fd4a8c8231f65e09afd33470a73349810493e',
         "plaintext_hash": h'3d94d4bb53dcd66974cb55333e5fc57b1709bf235ed2128dbb380cdf4b3f640c'
       },
+      "protocol": "scc/1",
       "statuses": [
         << 18([
           << {
@@ -120,7 +121,7 @@
         }
       }
     } >>,
-    h'20dbb1c280b5986e1b71b82999dc187cda8c5ca63241fb9281989c4ee4b7e1b582d65562161ba8daee72027c635e05afe628c265f3c102fe0bd69323c11d5604'
+    h'eaa85bd3c071f75e4f609df49071129628e2fa2e942c256c799587a684766e0590448eaeac4dae021a195b5c3384c60fb4cbfc610b6fd03f1ad8b453a5a3ad09'
   ] >>,
-  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a7b98c2bfb6d78909ab06de110329babb67ad7fa9d4fe1af25715ebc11ca29c6a'
+  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a120843cbe57c2792dab365c185d5c06ae2cba2f62f1e782d282cc27b843a1be6'
 ]

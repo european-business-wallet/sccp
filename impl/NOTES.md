@@ -60,6 +60,7 @@ These are stand-ins allowed by the brief. Each is marked in the code.
 | Qualified RFC 3161 timestamp over each seal (05 §2.1) | A local TSA per RDS. The token is a COSE_Sign1 over `{type, hash_alg, imprint, gen_time, serial}`; the verifier checks the TSA certificate, the signature and that the imprint is SHA-256 of the seal (`src/tsa.rs`). |
 | QSealC for RDS and EDD seals (01 §3.6, §5.3, 05 §2.1) | Self-signed Ed25519 certificates made with `rcgen`, with "DEMO ONLY" in the subject. |
 | EU Trusted Lists (05 §2.2 step 3, 04 §4.3) | A JSON trust store listing the trusted EDD, RDS and TSA certificates (`scc-edd pki-trust`). |
+| The channel's version policy (04 §3.1) | Distributed in the trust store as `versions: {required, forbidden}`; `scc-edd pki-trust` marks `scc/1` Required. Only `scc/1` exists, so selection always picks it. |
 | EDD access limited to RDSes, with mutual TLS (01 §6) | Not enforced: the EDD serves any client over server-authenticated TLS, and endpoints and the owner tool call it directly, standing in for going through their RDS. |
 | Identification of the owner by its RDS (01 §4) | Stubbed: the RDS seals whatever identifiers the owner's operations list. The EDD does not check them (an identifier may be bound to several digital addresses). |
 | Submission through the owner's RDS (01 §3.6) | The owner tool loads its RDS's seal key from the RDS's directory (`--rds-dir`) and seals its own submissions. The EDD accepts any RDS seal certificate in the trust store, and does not check that the RDS named in `rds` lists it in its metadata. |

@@ -141,7 +141,8 @@ async fn main() -> Result<()> {
         }
         Cmd::PkiTrust { edd, rds, tsa, out } => {
             let rd = |v: Vec<PathBuf>| v.iter().map(scc::util::read_file).collect::<Result<Vec<_>>>();
-            let ts = scc::certs::TrustStore { edd: rd(edd)?, rds: rd(rds)?, tsa: rd(tsa)? };
+            let versions = scc::certs::VersionPolicy { required: vec![scc::delivery::VERSION.into()], forbidden: vec![] };
+            let ts = scc::certs::TrustStore { edd: rd(edd)?, rds: rd(rds)?, tsa: rd(tsa)?, versions };
             scc::util::write_json(&out, &ts)?;
             println!("trust store written to {}", out.display());
         }

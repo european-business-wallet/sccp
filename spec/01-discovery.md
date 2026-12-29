@@ -12,7 +12,8 @@ valid operation sets the address's **registry document**, which holds:
 
 - the **update keys** that may sign later operations;
 - the **credential keys** that may sign endpoint credentials (doc 2);
-- the owner's **home RDS**;
+- the owner's **home RDS**, through which it is reachable: its metadata
+  names the RDS's relay interface;
 - the owner's **existing identifiers**, such as an EUID or VAT number;
 - the address's **purpose**, such as `general` or `invoices`;
 - the owner's **acceptance policies**;
@@ -149,7 +150,10 @@ Index 0 has the highest priority. Priority matters only for recovery
 SHOULD NOT also be update keys.
 
 **`rds`** — the owner's home RDS, identified by the URL of its metadata
-(doc 4 §3):
+(doc 4 §3). The metadata names the RDS's relay interface (its
+`federation` endpoint) for each protocol version it supports (doc 4
+§3.1), so the digital address is reachable there without naming one
+version in the registry document:
 
 ```cddl
 rds-url = tstr .regexp "https://.+"

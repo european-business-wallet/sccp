@@ -84,8 +84,10 @@ its `erds` object.
   "trust_domains": ["eu-qualified"],
   "versions": ["scc/1"],
   "endpoints": {
-    "client": "wss://rds.example-provider.eu/scc",
-    "federation": "https://rds.example-provider.eu/scc/federation"
+    "scc/1": {
+      "client": "wss://rds.example-provider.eu/scc/1",
+      "federation": "https://rds.example-provider.eu/scc/1/federation"
+    }
   },
   "cipher_suites": [1, 2],
   "consignment_modes": ["basic", "consented"],
@@ -111,9 +113,9 @@ its `erds` object.
 |---|---|
 | `governing_body` | The legal person operating the RDS: name and identifier. |
 | `trust_domains` | Trust domains the RDS belongs to. `eu-qualified` means it is a qualified ERDS on the EU Trusted Lists. |
-| `versions` | Supported protocol versions. |
-| `endpoints.client` | WebSocket URL for endpoints. |
-| `endpoints.federation` | HTTPS URL for other RDSes. |
+| `versions` | Supported protocol versions, most preferred first (§3.1). |
+| `endpoints.{version}.client` | WebSocket URL for endpoints, for that version. |
+| `endpoints.{version}.federation` | HTTPS URL for other RDSes (the relay interface), for that version. |
 | `cipher_suites` | MLS cipher suites accepted. |
 | `consignment_modes` | Consignment modes supported as receiving RDS. |
 | `max_message_size` | Largest MLSMessage accepted, in bytes. |
@@ -132,6 +134,41 @@ clause 9.4.4 (Table 14). The JSON Schema is
 [`schemas/rds-metadata.schema.json`](schemas/rds-metadata.schema.json).
 The document SHOULD be cacheable for up to one day.
 
+### 3.1 Protocol versions
+
+SCC evolves "make before break": a new version is deployed beside the
+old, used wherever both RDSes support it, and the old version is dropped
+once no RDS needs it. A version is named `scc/N`.
+
+The channel's common interoperability policy keeps the list of
+recognised versions. Support for a version is optional unless the
+policy marks it:
+
+- **Required:** every RDS MUST support it. At any time at least one
+  version is Required, so that any two RDSes can interoperate.
+- **Forbidden:** no RDS may support it.
+
+When the policy moves a version from one state to another, it sets a
+date by which RDSes must comply. A version is introduced by defining its
+profile, its interoperability tests and test network procedures, and
+its assessment standards, then assessing providers, before RDSes offer
+it in production.
+
+An RDS lists the versions it supports in `versions`, most preferred
+first, and gives separate `endpoints` for each. A caller (an endpoint or
+another RDS) MUST check the metadata against the policy: an RDS that
+lacks a Required version, or offers a Forbidden one, does not follow the
+policy, and the caller MUST NOT use it. The caller then picks the first
+version in its own order of preference that the RDS lists and that is
+not Forbidden, and uses that version's endpoints. The choice of
+endpoints selects the version. On the endpoint connection, `scc.connect`
+confirms it (§4.1).
+
+Evidence names the version under which it was issued (doc 5 §3.2), so
+that it stays verifiable after the version is retired. The algorithms
+that seal and timestamp evidence migrate on their own schedule (for
+example, to post-quantum signatures), independently of MLS.
+
 ## 4. Connections
 
 The connections carry the interfaces of EN 319 522-1 clause 5:
@@ -146,7 +183,8 @@ The connections carry the interfaces of EN 319 522-1 clause 5:
 
 ### 4.1 Endpoint to home RDS
 
-An endpoint connects to `endpoints.client` with WebSocket (RFC 6455) over
+An endpoint connects to `endpoints.{version}.client`, for the version
+it picked (§3.1), with WebSocket (RFC 6455) over
 TLS 1.3, using subprotocol `scc.v1`. Each text frame holds one JSON-RPC
 message. Both sides send requests and notifications.
 
@@ -233,13 +271,15 @@ resumption token is needed: the endpoint simply authenticates again.
 ### 4.3 RDS to RDS
 
 An RDS calls another RDS by sending one JSON-RPC request in an HTTPS POST
-to the peer's `endpoints.federation` URL, with `Content-Type:
+to the peer's `endpoints.{version}.federation` URL, for the version it
+picked (§3.1), with `Content-Type:
 application/json`. The response is in the HTTP response body.
 
 Both sides MUST use TLS 1.3 with mutual authentication. Each side MUST:
 
 1. check that the peer's certificate is valid, is for the host of the
-   peer's RDS URL, and is qualified (on an EU Trusted List);
+   peer's RDS URL, and is qualified (on an EU Trusted List), and that the
+   peer follows the version policy (§3.1);
 2. check that the peer is the home RDS of the digital address on whose behalf it
    acts. For example, RDS A may relay a message only from a digital address whose
    state names RDS A.
@@ -454,7 +494,7 @@ relay metadata of EN 319 522-2 clause 6:
 
 | Component | SCC |
 |---|---|
-| MD01 Metadata version | The protocol version agreed for the connection |
+| MD01 Metadata version | The protocol version selected for the peer (§3.1), also in each piece of evidence as `protocol` |
 | MD02 Relay date and time | `relayed_at` |
 | MD03 Expiry date and time | `meta.expires_at` |
 | MD04 Recipient required level of assurance | Not used; set by RDS policy |
