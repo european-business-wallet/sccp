@@ -168,6 +168,9 @@ write("log", dcbor([
     {"submission": sub_create, "received_at": T0 - 86390, "overridden": False},
     {"submission": sub_update, "received_at": T0 - 3590, "overridden": False},
 ]), "log")
+# Owner A reads its own log at the EDD directly (01 §6.7).
+write("owner-read", sign1(A["ukeys"][1], {"type": "owner-read", "owner": A["owner"],
+                                          "path": "/" + A["owner"] + "/log", "iat": T0}), "owner-read")
 
 # ---- Credentials (02-credentials.md) ----
 

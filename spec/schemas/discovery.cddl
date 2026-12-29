@@ -113,3 +113,14 @@ log-entry = {
   "received_at": time,
   "overridden": bool,
 }
+
+; ---- Owner access (§6.7) ----
+
+owner-read = [cose-protected, cose-unprotected, payload: bstr .cbor owner-read-body, cose-signature]
+
+owner-read-body = {
+  "type": "owner-read",
+  "owner": digital-address,
+  "path": tstr,            ; the request path, e.g. "/ebw:.../log"
+  "iat": time,
+}

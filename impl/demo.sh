@@ -262,6 +262,9 @@ sleep 1
 sync b1 b3 b4
 sleep 1
 sync a1
+step "B audits its own log directly at the EDD, without its RDS, and sees RDS B's status operations"
+"$EP" owner audit --dir "$WORK/owners/b" | tee "$WORK/audit-b.txt" | sed 's/^/  /'
+[ "$(grep -c '^[0-9]*: status ' "$WORK/audit-b.txt")" = 2 ] || { echo "UNEXPECTED: audit does not show both status operations"; exit 1; }
 
 bold "Endpoint records"
 for e in a1 a2 b1 b2 b3 b4; do echo "[$e]"; "$EP" list --dir "$WORK/ep/$e" | sed 's/^/  /'; done

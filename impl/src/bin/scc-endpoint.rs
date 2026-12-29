@@ -178,6 +178,12 @@ enum OwnerCmd {
         #[arg(long)]
         subject: String,
     },
+    /// Audit the owner's log directly at the EDD, without relying on its
+    /// RDS (01-discovery.md §6.7).
+    Audit {
+        #[arg(long)]
+        dir: PathBuf,
+    },
     /// Print the owner's digital address.
     Url {
         #[arg(long)]
@@ -226,6 +232,24 @@ async fn main() -> Result<()> {
                 o.revoke(&subject)?;
                 o.publish_status(86400, Some(60)).await?;
                 println!("revoked {subject}");
+            }
+            OwnerCmd::Audit { dir } => {
+                let o = Owner::load(&dir)?;
+                let edd = scc::edd::EddClient::new(&o.cfg.edd, trust(&cli.trust)?)?;
+                // The lowest-priority update key: any key in the log will do.
+                let key = o.cfg.update_keys.last().context("no update key")?;
+                let ops = edd.owner_audit(&o.cfg.owner, key).await?;
+                for (i, (op, overridden)) in ops.iter().enumerate() {
+                    let d = op.body.document();
+                    println!(
+                        "{i}: {} status={} rds={}{}",
+                        op.body.type_name(),
+                        d.status.as_str(),
+                        d.rds,
+                        if *overridden { " (overridden)" } else { "" }
+                    );
+                }
+                println!("{}: log of {} entries audits; the head statement names its last live entry", o.cfg.owner, ops.len());
             }
             OwnerCmd::Url { dir } => println!("{}", Owner::load(&dir)?.cfg.owner),
         },

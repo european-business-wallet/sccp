@@ -172,3 +172,27 @@ fn register_update_recover() {
     let resp: registry::ResolutionResponse = cbor::from_slice(&edd.resolve(&owner).unwrap()).unwrap();
     assert_eq!(Operation::parse(&resp.operation).unwrap().hash(), d.hash());
 }
+
+#[test]
+fn owner_reads_its_own_records() {
+    let p = rds();
+    let (edd, trust) = edd(&p);
+    let ukeys: Vec<PrivateKey> = (0..2).map(|_| PrivateKey::generate_ed25519()).collect();
+    let (owner, _) = register(&edd, &trust, &p, &ukeys, "DE7");
+    let ukeys2: Vec<PrivateKey> = (0..1).map(|_| PrivateKey::generate_ed25519()).collect();
+    let (other, _) = register(&edd, &trust, &p, &ukeys2, "DE8");
+    let t = scc::util::now();
+    let path = format!("/{owner}/log");
+    // Any update key of the owner may read its own log (01 §6.7).
+    let tok = registry::owner_read_token(&owner, &path, &ukeys[1], t);
+    edd.check_owner_read(&tok, &owner, &path).unwrap();
+    // ...but not another path, another owner's records, or with a stale
+    // token or a key that is not in the log.
+    assert_eq!(edd.check_owner_read(&tok, &owner, &format!("/{owner}/head")).unwrap_err().status, 403);
+    let tok_other = registry::owner_read_token(&owner, &format!("/{other}/log"), &ukeys[1], t);
+    assert_eq!(edd.check_owner_read(&tok_other, &other, &format!("/{other}/log")).unwrap_err().status, 403);
+    let stale = registry::owner_read_token(&owner, &path, &ukeys[1], t - registry::OWNER_READ_LIFETIME - 10);
+    assert_eq!(edd.check_owner_read(&stale, &owner, &path).unwrap_err().status, 403);
+    let foreign = registry::owner_read_token(&owner, &path, &ukeys2[0], t);
+    assert_eq!(edd.check_owner_read(&foreign, &owner, &path).unwrap_err().status, 403);
+}

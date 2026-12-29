@@ -4,7 +4,7 @@
 use crate::cbor;
 use crate::certs::TrustStore;
 use crate::credential::{StatusListToken, STATUS_INVALID, STATUS_VALID};
-use crate::registry::{
+use crate::registry::{self, 
     check_status_change, url_from_create, HeadStatement, HeadStatementBody, LogEntry, LookupEntry, LookupResponse, OpBody,
     RegistrationRequest, RegistrationResponse, ResolutionResponse, ResolvedDocument, Sealer, StatusListRef, Submission,
 };
@@ -271,6 +271,22 @@ impl Edd {
         Ok(head)
     }
 
+    /// Check an owner's read token (§6.7) for `path`: it is signed by an
+    /// update key in any registry document in the owner's log, and names
+    /// the owner whose records `path` reads.
+    pub fn check_owner_read(&self, token: &[u8], owner: &str, path: &str) -> PResult<()> {
+        let deny = |d: String| Problem::new(403, "unauthorized-key", d);
+        let (cose, body) = registry::parse_owner_read(token, path, now()).map_err(|e| deny(format!("{e:#}")))?;
+        if body.owner != owner {
+            return Err(deny(format!("an owner may read only its own records, not {owner}")));
+        }
+        let st = self.state.lock().unwrap();
+        let rec = st.owners.get(owner).ok_or_else(|| Problem::not_found("digital address"))?;
+        let keys: Vec<_> = rec.entries.iter().flat_map(|e| e.sub.op.body.document().update_keys.clone()).collect();
+        cose.verify_kid(&keys).map_err(|e| deny(format!("{e:#}")))?;
+        Ok(())
+    }
+
     /// `GET /{address}` (§6.1): the head operation, which carries the registry
     /// document, and a head statement.
     pub fn resolve(&self, owner: &str) -> PResult<Vec<u8>> {
@@ -441,5 +457,39 @@ impl EddClient {
             out.push((owner, doc.purpose));
         }
         Ok(out)
+    }
+
+    /// Audit `owner`'s log directly at the EDD, without its RDS (§6.7),
+    /// authenticating with one of its update keys. Checks the log (§6.4)
+    /// and that the current head statement names its last live entry.
+    /// Returns the audited entries.
+    pub async fn owner_audit(&self, owner: &str, key: &crate::cose::PrivateKey) -> Result<Vec<(crate::registry::Operation, bool)>> {
+        let get = |path: String| {
+            let tok = crate::registry::owner_read_token(owner, &path, key, now());
+            let url = format!("{}{path}", self.base);
+            async move {
+                let r = self
+                    .http
+                    .get(&url)
+                    .header("authorization", format!("SCC-Owner {}", crate::util::b64u(&tok)))
+                    .send()
+                    .await?;
+                let status = r.status();
+                let body = r.bytes().await?.to_vec();
+                if !status.is_success() {
+                    anyhow::bail!("GET {url}: {status}: {}", crate::net::problem_text(&body));
+                }
+                anyhow::Ok(body)
+            }
+        };
+        let log: Vec<LogEntry> = cbor::from_slice(&get(format!("/{owner}/log")).await?)?;
+        let audited = crate::registry::audit_log(owner, &log, &self.trust)?;
+        let head = HeadStatement::parse(&get(format!("/{owner}/head")).await?)?;
+        head.verify(&self.trust, now())?;
+        let last = audited.iter().rev().find(|(_, _, overridden)| !overridden).ok_or_else(|| anyhow!("no live entry"))?;
+        if head.body.head != last.0.hash() {
+            anyhow::bail!("head statement does not name the last live entry of the log");
+        }
+        Ok(audited.into_iter().map(|(op, _, o)| (op, o)).collect())
     }
 }

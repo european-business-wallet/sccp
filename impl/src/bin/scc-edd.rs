@@ -3,7 +3,7 @@
 use anyhow::Result;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
@@ -91,24 +91,44 @@ fn cbor(r: Result<Vec<u8>, Problem>, ok: StatusCode) -> Response {
 
 type St = Arc<Edd>;
 
+/// The scheme of an owner's direct read (01-discovery.md §6.7).
+const OWNER_READ_SCHEME: &str = "SCC-Owner ";
+
+/// Check an owner read token, if the request carries one (§6.7). A
+/// request without one is taken to come from an RDS: mutual TLS is not
+/// enforced in this demo (see NOTES.md).
+fn owner_read(edd: &Edd, headers: &HeaderMap, owner: &str, path: &str) -> Result<(), Problem> {
+    let Some(v) = headers.get(header::AUTHORIZATION) else { return Ok(()) };
+    let tok = v
+        .to_str()
+        .ok()
+        .and_then(|v| v.strip_prefix(OWNER_READ_SCHEME))
+        .and_then(|t| scc::util::b64u_dec(t).ok())
+        .ok_or_else(|| Problem::new(401, "unauthorized-key", "malformed owner read token"))?;
+    edd.check_owner_read(&tok, owner, path)
+}
+
 async fn register(State(edd): State<St>, body: Bytes) -> Response {
     cbor(edd.register(&body), StatusCode::CREATED)
 }
 
-async fn registry_get(State(edd): State<St>, Path(owner): Path<String>) -> Response {
-    cbor(edd.resolve(&owner), StatusCode::OK)
+async fn registry_get(State(edd): State<St>, Path(owner): Path<String>, headers: HeaderMap) -> Response {
+    cbor(owner_read(&edd, &headers, &owner, &format!("/{owner}")).and_then(|_| edd.resolve(&owner)), StatusCode::OK)
 }
 
 async fn registry_post(State(edd): State<St>, Path(owner): Path<String>, body: Bytes) -> Response {
     cbor(edd.update(&owner, &body), StatusCode::OK)
 }
 
-async fn head(State(edd): State<St>, Path(owner): Path<String>) -> Response {
-    cbor(edd.head(&owner), StatusCode::OK)
+async fn head(State(edd): State<St>, Path(owner): Path<String>, headers: HeaderMap) -> Response {
+    cbor(owner_read(&edd, &headers, &owner, &format!("/{owner}/head")).and_then(|_| edd.head(&owner)), StatusCode::OK)
 }
 
-async fn log(State(edd): State<St>, Path(owner): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
-    cbor(edd.log(&owner, q.get("after").map(|s| s.as_str())), StatusCode::OK)
+async fn log(State(edd): State<St>, Path(owner): Path<String>, Query(q): Query<HashMap<String, String>>, headers: HeaderMap) -> Response {
+    cbor(
+        owner_read(&edd, &headers, &owner, &format!("/{owner}/log")).and_then(|_| edd.log(&owner, q.get("after").map(|s| s.as_str()))),
+        StatusCode::OK,
+    )
 }
 
 async fn lookup(State(edd): State<St>, Path((t, v)): Path<(String, String)>) -> Response {

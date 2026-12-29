@@ -56,6 +56,11 @@
       "valid": true
     },
     {
+      "file": "owner-read.cbor",
+      "rule": "owner-read",
+      "valid": true
+    },
+    {
       "file": "endpoint-credential.cbor",
       "rule": "endpoint-credential",
       "valid": true

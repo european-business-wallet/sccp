@@ -598,3 +598,43 @@ pub fn state_at_head(audited: &[(Operation, Option<RegistryDocument>, bool)], he
         .and_then(|(_, s, _)| s.clone())
         .ok_or_else(|| anyhow!("head {} is not a state-setting operation in the log", hex::encode(head)))
 }
+
+/// An owner's request to read its own records at the EDD directly (§6.7),
+/// signed with one of its update keys.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OwnerReadBody {
+    #[serde(rename = "type")]
+    pub st_type: String,
+    pub owner: String,
+    /// The request path, e.g. `/ebw:.../log`.
+    pub path: String,
+    pub iat: u64,
+}
+
+/// How long an owner read token is accepted after `iat`, in seconds.
+pub const OWNER_READ_LIFETIME: u64 = 300;
+
+/// Sign an owner read token for `path` (§6.7).
+pub fn owner_read_token(owner: &str, path: &str, key: &PrivateKey, iat: u64) -> Vec<u8> {
+    let body = OwnerReadBody { st_type: "owner-read".into(), owner: owner.into(), path: path.into(), iat };
+    cose::sign1(key, &cbor::to_vec(&body).unwrap(), &ExtraHeaders::default(), false)
+}
+
+/// Parse an owner read token and check its shape, path and age as of `t`.
+/// The caller checks the signature against the owner's update keys.
+pub fn parse_owner_read(raw: &[u8], path: &str, t: u64) -> Result<(Sign1, OwnerReadBody)> {
+    let cose = Sign1::parse(raw)?;
+    let body: OwnerReadBody = cbor::from_slice(&cose.payload)?;
+    if body.st_type != "owner-read" {
+        bail!("not an owner read token");
+    }
+    check_digital_address(&body.owner)?;
+    if body.path != path {
+        bail!("token is for {}, not {path}", body.path);
+    }
+    if body.iat > t + 60 || t > body.iat + OWNER_READ_LIFETIME {
+        bail!("token is not current");
+    }
+    Ok((cose, body))
+}

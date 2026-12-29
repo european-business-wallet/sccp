@@ -1,0 +1,14 @@
+[
+  << {
+    1: -8,
+    4: h'bafe474c0410cee358e08a4ce8b58b910d69c17d70dce8cdcd48c6544c013074'
+  } >>,
+  {},
+  << {
+    "iat": 1792310400,
+    "path": "/ebw:fkmfpgtms22itk5dq3wdpkcn/log",
+    "type": "owner-read",
+    "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn"
+  } >>,
+  h'dddb45b7b79ef2710183b0618c43cbf0d47e1d03da3f0f6a58b535b168b3312eb12522ed65f464bc7c931468289249195638b8a13541fd3f942069e98229d509'
+]

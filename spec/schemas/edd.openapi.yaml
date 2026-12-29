@@ -23,6 +23,9 @@ paths:
     get:
       tags: [resolution]
       operationId: resolve
+      security:
+        - mutualTLS: []
+        - ownerRead: []
       summary: Resolution (registry document and head statement)
       responses:
         "200":
@@ -73,6 +76,9 @@ paths:
     get:
       tags: [resolution]
       operationId: getHead
+      security:
+        - mutualTLS: []
+        - ownerRead: []
       summary: Current head statement
       responses:
         "200":
@@ -102,6 +108,9 @@ paths:
     get:
       tags: [auditing]
       operationId: getLog
+      security:
+        - mutualTLS: []
+        - ownerRead: []
       summary: Auditing (operation log)
       parameters:
         - name: after
@@ -201,6 +210,13 @@ components:
     mutualTLS:
       type: mutualTLS
       description: An RDS, with its qualified certificate (01-discovery.md §6).
+    ownerRead:
+      type: http
+      scheme: SCC-Owner
+      description: >-
+        An owner reading its own records, with an owner read token
+        (owner-read, base64url) signed by one of its update keys
+        (01-discovery.md §6.7). Only for resolution, head and auditing.
   parameters:
     address:
       name: address

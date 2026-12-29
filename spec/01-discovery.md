@@ -452,6 +452,9 @@ Errors use Concise Problem Details (RFC 9290,
 | Update | `POST /{address}` | Head statement |
 | EDD metadata | `GET /.well-known/edd` | EDD keys and limits (JSON) |
 
+Resolution, head and auditing are also open to the owner itself, with
+an owner read token (§6.7).
+
 `{address}` is the whole digital address, for example
 `GET /ebw:fkmfpgtms22itk5dq3wdpkcn`. Signed objects state their own
 validity, and MUST NOT be relied on outside it. For other responses,
@@ -464,8 +467,13 @@ mutual TLS using their qualified certificates as qualified registered
 delivery services (EU Trusted Lists). An RDS submits its owners'
 operations, reads what it needs to deliver messages and issue evidence,
 and reads on behalf of its owners and their endpoints, in effect as
-their authorised representative. Owners and endpoints reach the EDD only
-through their RDS.
+their authorised representative. Owners and endpoints reach the EDD
+through an RDS: their own, or another that reads on their behalf.
+
+There is one exception. To detect misuse by its own RDS (§9), an owner
+MUST be able to audit its own digital address without relying on that
+RDS. It can do so through another RDS, or by reading its own records at
+the EDD directly (§6.7).
 
 The EDD MUST refuse every other request, except for the EDD metadata
 (§6.6), which is public. What the EDD returns is signed by the EDD or
@@ -594,6 +602,49 @@ statement.
 }
 ```
 
+### 6.7 Owner access
+
+An owner reads its own records at the EDD, without any RDS, with an
+**owner read token** in the `Authorization` header:
+
+```
+Authorization: SCC-Owner <base64url of the token>
+```
+
+The token is a COSE_Sign1, with `alg` and `kid` in the protected header,
+signed by one of the owner's update keys:
+
+```cddl
+owner-read = [cose-protected, cose-unprotected, payload: bstr .cbor owner-read-body, cose-signature]
+
+owner-read-body = {
+  "type": "owner-read",
+  "owner": digital-address,
+  "path": tstr,            ; the request path, e.g. "/ebw:.../log"
+  "iat": time,
+}
+```
+
+With a token, the EDD serves only `GET /{address}`, `GET
+/{address}/head` and `GET /{address}/log`, and only for the `owner` in
+the token. It MUST check that:
+
+1. `path` is the path of the request, and `{address}` is `owner`;
+2. `iat` is no more than 5 minutes in the past, and no more than one
+   minute in the future;
+3. the signature verifies with the key named by `kid`, which is an
+   update key in any registry document in the owner's log, including
+   keys that later operations removed.
+
+Point 3 lets an owner whose current update keys were replaced by a
+misbehaving RDS still read the log that shows it. An owner audits its
+log as in §6.4, and checks that a head statement fetched directly names
+the last live entry. If the log shows an operation the owner did not
+authorize, the owner recovers with a higher-priority key (§3.4).
+
+The TLS connection is server-authenticated only. The EDD SHOULD limit
+the rate of these requests.
+
 ## 7. Caching and freshness
 
 No time is fixed by this specification. Each object says how long it
@@ -639,8 +690,8 @@ A create operation, in CBOR diagnostic notation (payload shown decoded):
 
 Complete examples are in [`examples/`](examples/): `create-op.diag`,
 `update-op.diag`, `status-op.diag`, `submission.diag`,
-`head-statement.diag`, `edd-status-list.diag` and
-`lookup-response.diag`.
+`head-statement.diag`, `edd-status-list.diag`, `lookup-response.diag`
+and `owner-read.diag`.
 
 ## 9. Security considerations
 
