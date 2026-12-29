@@ -197,7 +197,10 @@ impl Assurance {
 #[serde(deny_unknown_fields)]
 pub struct Handover {
     pub subject: String,
-    pub transferred_at: u64,
+    /// Absent if the endpoint reported on an offer, before any transfer
+    /// (doc 4 §7.3.1).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub transferred_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub acknowledged_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -225,6 +228,8 @@ impl Reason {
 #[serde(deny_unknown_fields)]
 pub struct MessageEvidence {
     pub v: u64,
+    /// The protocol version under which the issuer handled the event (§3.2).
+    pub protocol: String,
     #[serde(with = "serde_bytes")]
     pub evidence_id: Vec<u8>,
     pub event: String,
@@ -255,6 +260,9 @@ pub struct MessageEvidence {
     pub reports: Option<Vec<ByteBuf>>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub eligible_holders: Option<u64>,
+    /// A.1, A.2: the sender's submission statement (§3.8).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub submission_statement: Option<ByteBuf>,
 }
 
 impl MessageEvidence {
@@ -265,6 +273,26 @@ impl MessageEvidence {
     pub fn prev_hashes(&self) -> Vec<Vec<u8>> {
         self.prev.iter().flatten().map(|b| b.to_vec()).collect()
     }
+
+    /// Check the submission statement in A.1 or A.2 (§3.2, §7.2 step 5):
+    /// its signature verifies under the credential it carries, which is
+    /// the `endpoint`'s, and it states this evidence's `message` and
+    /// epoch authenticator. The credential's status is not checked here.
+    pub fn check_submission_statement(&self) -> Result<Statement<SubmissionStatement>> {
+        let raw = self.submission_statement.as_ref().ok_or_else(|| anyhow!("no submission statement"))?;
+        let s = parse_statement::<SubmissionStatement>(raw)?;
+        let ep = self.endpoint.as_ref().ok_or_else(|| anyhow!("no endpoint"))?;
+        if s.body.owner != ep.owner || s.body.subject != ep.subject {
+            bail!("submission statement is not from the endpoint the evidence names");
+        }
+        if s.body.message != self.message {
+            bail!("submission statement states a different message");
+        }
+        if self.mls.as_ref().is_some_and(|m| m.epoch_authenticator != s.body.epoch_authenticator.as_ref()) {
+            bail!("submission statement states a different epoch authenticator");
+        }
+        Ok(s)
+    }
 }
 
 /// `commit-failure-evidence` (§3.4).
@@ -272,6 +300,8 @@ impl MessageEvidence {
 #[serde(deny_unknown_fields)]
 pub struct CommitFailureEvidence {
     pub v: u64,
+    /// The protocol version under which the issuer handled the event (§3.2).
+    pub protocol: String,
     #[serde(with = "serde_bytes")]
     pub evidence_id: Vec<u8>,
     pub event: String,
@@ -469,6 +499,37 @@ pub struct DecryptionReport {
     pub reported_at: u64,
 }
 
+/// `submission-statement` (§3.8): what the sender states about a message
+/// it submits.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubmissionStatement {
+    #[serde(rename = "type")]
+    pub st_type: String,
+    pub message: MessageRef,
+    pub epoch: u64,
+    pub epoch_authenticator: ByteBuf,
+    pub owner: String,
+    pub subject: String,
+    pub signed_at: u64,
+    /// The capacity in which the sender acts (§3.8).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub capacity: Option<Capacity>,
+}
+
+/// The capacity in which a sender acts for its organisation (§3.8): its
+/// role or mandate, optionally backed by an attestation such as a
+/// representation EAA, which SCC carries without interpreting.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capacity {
+    pub role: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub mandate: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub attestation: Option<ByteBuf>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CommitFailure {
@@ -530,6 +591,22 @@ pub trait StatementBody: Serialize + DeserializeOwned {
     fn owner(&self) -> &str;
     fn subject(&self) -> &str;
     fn time(&self) -> u64;
+}
+
+impl StatementBody for SubmissionStatement {
+    const TYPE: &'static str = "submission-statement";
+    fn st_type(&self) -> &str {
+        &self.st_type
+    }
+    fn owner(&self) -> &str {
+        &self.owner
+    }
+    fn subject(&self) -> &str {
+        &self.subject
+    }
+    fn time(&self) -> u64 {
+        self.signed_at
+    }
 }
 
 impl StatementBody for DecryptionReport {

@@ -7,7 +7,7 @@ European Business Wallet.
 
 | # | Document | Element | Covers |
 |---|---|---|---|
-| 1 | [Discovery: EBW URLs and the EDD](01-discovery.md) | Discovery | EBW URLs, registry documents, operation log, provider submissions, directory API, identifiers, lifecycle, acceptance policies |
+| 1 | [Discovery: Digital addresses and the EDD](01-discovery.md) | Discovery | Digital addresses, registry documents, operation log, RDS submissions, directory API, identifiers, lifecycle, acceptance policies |
 | 2 | [Endpoint Credentials](02-credentials.md) | Discovery, E2E | Endpoint credentials, the `ebw_endpoint` MLS credential, MultiCredential binding |
 | 3 | [MLS Profile](03-mls.md) | E2E | Cipher suites, sessions, Commit logs, membership checks, message format, epoch authenticator |
 | 4 | [Delivery](04-delivery.md) | Delivery | JSON-RPC protocol between endpoints and RDSes and between RDSes |
@@ -72,7 +72,7 @@ sequenceDiagram
     participant RB as RDS B
     participant B1 as Endpoint B1
     A1->>RA: scc.keypackage.get (B, role)
-    RA->>EDD: resolve B's EBW URL
+    RA->>EDD: resolve B's digital address
     RA->>RB: scc.rds.keypackage.reserve
     RB-->>RA: KeyPackages
     RA-->>A1: KeyPackages
@@ -96,9 +96,9 @@ sequenceDiagram
 
 ## Terminology
 
-- **EBW owner:** a legal person that holds an EBW URL.
+- **EBW owner:** a legal person that holds a digital address.
 - **Registry document:** the identity, keying and routing information
-  for an EBW URL, as set by the latest valid operation in its log
+  for a digital address, as set by the latest valid operation in its log
   (doc 1).
 - **Update key:** a key in the registry document that may sign operations.
 - **Credential key:** a key in the registry document that may sign endpoint
@@ -106,12 +106,12 @@ sequenceDiagram
 - **Endpoint key:** a long-lived key held by one endpoint and certified by
   an endpoint credential (doc 2).
 - **Subject ID:** the opaque identifier of an endpoint within its owner's
-  EBW URL, carried as `sub` in its credential.
+  digital address, carried as `sub` in its credential.
 - **Role:** a name for a function within an EBW owner, such as `invoices`.
   An endpoint holds one or more roles.
 - **Holder:** the person or system an endpoint acts for. Several endpoints
   can share a holder. Acceptance policies count holders.
-- **Address:** an EBW URL and a role. It names a set of endpoints.
+- **Address:** a digital address and a role. It names a set of endpoints.
 - **Home RDS:** the RDS named in an EBW owner's registry document. It
   serves all of that owner's endpoints.
 - **Sending RDS / receiving RDS:** the home RDSes of the sender and the
@@ -154,7 +154,7 @@ capitals.
 
 | Identifier | Form | Example |
 |---|---|---|
-| EBW URL | `ebw:` + 24 base32 characters | `ebw:zloeskxezkk6rcwjazemu3kv` |
+| Digital address | `ebw:` + 24 base32 characters | `ebw:fkmfpgtms22itk5dq3wdpkcn` |
 | Role | 1 to 32 characters from `a-z`, `0-9`, `-` | `invoices` |
 | Subject ID | Opaque, 1 to 64 characters from `A-Z`, `a-z`, `0-9`, `_`, `-` | `Kq7vT2mXr9Lp` |
 | Message ID | 16 random bytes | `h'0192f1a3...'` |
@@ -162,10 +162,10 @@ capitals.
 | Evidence ID | 16 random bytes | `h'77a0...'` |
 
 A subject ID identifies an endpoint, like `sub` in a JWT. It is unique
-within one EBW URL, and the pair (EBW URL, subject ID) identifies an endpoint
+within one digital address, and the pair (digital address, subject ID) identifies an endpoint
 globally. It is opaque: it carries no meaning (doc 2 §2).
 
-The role `default` is reserved. A message addressed to an EBW URL without a
+The role `default` is reserved. A message addressed to a digital address without a
 role is addressed to the role `default`. Every EBW owner MUST have at
 least one endpoint holding the role `default`.
 

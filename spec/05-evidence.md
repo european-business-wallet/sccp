@@ -6,8 +6,8 @@
 
 RDSes issue evidence of what happens to each message: submission, relay,
 consent, handover, and their failures. Endpoints contribute signed
-statements about what they did with a message: decryption reports and
-consent decisions. Together these let a verifier answer, years later:
+statements about what they did with a message: submission statements,
+decryption reports and consent decisions. Together these let a verifier answer, years later:
 
 1. Was a message sent, relayed, accepted and handed over, and when?
 2. What plaintext did the sender commit to?
@@ -88,6 +88,7 @@ Every ETSI event uses this body:
 ```cddl
 message-evidence = {
   "v": 1,
+  "protocol": protocol-version,   ; version under which the issuer acted
   "evidence_id": evidence-id,
   "event": message-event,
   "issuer": issuer,
@@ -106,7 +107,10 @@ message-evidence = {
   ? "decisions": [+ bstr .cbor signed-consent-decision],  ; C.3, C.4
   ? "reports": [+ bstr .cbor signed-decryption-report],   ; E.1, E.2
   ? "eligible_holders": uint,     ; C.1: holders that could accept
+  ? "submission_statement": bstr .cbor signed-submission-statement,  ; A.1, A.2
 }
+
+protocol-version = tstr .regexp "scc/[0-9]+"   ; doc 4 §3.1
 
 issuer = {
   "rds": tstr,                    ; RDS URL
@@ -144,13 +148,13 @@ assurance = {
 }
 
 endpoint-ref = {
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
 }
 
 handover = {
   "subject": subject-id,
-  "transferred_at": time,
+  ? "transferred_at": time,       ; absent if it reported on an offer (doc 4 §7.3.1)
   ? "acknowledged_at": time,      ; when the decryption report arrived
   ? "result": report-result,      ; the report's result
 }
@@ -160,6 +164,11 @@ handover = {
 
 - `message` is the same in every artefact for one message. The verifier
   MUST check this.
+- `v` is the version of the evidence format. `protocol` is the SCC
+  protocol version under which the issuer handled the event (doc 4
+  §3.1): for B events, the version selected for the peer. A verifier
+  MUST know the version to verify the evidence. A version that the
+  policy later marks Forbidden does not make earlier evidence invalid.
 - `envelope_hash` is SHA-256 of the encoded `MLSMessage`. Every RDS
   computes it from the bytes it handled.
 - `mls.group_context` is taken from the issuing RDS's **own** Commit log,
@@ -187,11 +196,16 @@ handover = {
   which the GroupContext binds through its tree hash. A verifier rebuilds
   the tree from the session log and finds the leaf by its subject ID.
 - `peer` is REQUIRED in B events. It names the other RDS.
+- `submission_statement` is the sender's submission statement (§3.8),
+  from the submission request. It is REQUIRED in A.1 and A.2. Its
+  `message` MUST equal `message`, and its `epoch_authenticator` MUST
+  equal `mls.epoch_authenticator`.
 - `prev` links the evidence into a chain (§3.7). It is absent only in
   A.1 and A.2.
 - `handovers` lists every handover attempt (doc 4 §7.3): the endpoint,
-  when the message was transferred to it, and, if it reported, when and
-  with what result.
+  when the message was transferred to it (absent if it reported on an
+  offer before any transfer, doc 4 §7.3.1), and, if it reported, when
+  and with what result.
 - `reports` holds, in E.1, the `match` report that completed the handover
   and, in E.2, the error reports received.
 
@@ -220,8 +234,8 @@ message-event = "http://uri.etsi.org/19522/Event/SubmissionAcceptance"          
 
 | Event | Name | Issuer | `endpoint` | Extra fields |
 |---|---|---|---|---|
-| A.1 | SubmissionAcceptance | Sending RDS | Sender | — |
-| A.2 | SubmissionRejection | Sending RDS | Sender | `reason` |
+| A.1 | SubmissionAcceptance | Sending RDS | Sender | `submission_statement` |
+| A.2 | SubmissionRejection | Sending RDS | Sender | `reason`, `submission_statement` |
 | B.1 | RelayAcceptance | Receiving RDS | — | `peer` |
 | B.2 | RelayRejection | Receiving RDS | — | `peer`, `reason` |
 | B.3 | RelayFailure | Sending RDS | — | `peer`, `reason` |
@@ -251,6 +265,7 @@ and has no EN 319 522 event. It uses the same artefact format.
 ```cddl
 commit-failure-evidence = {
   "v": 1,
+  "protocol": protocol-version,
   "evidence_id": evidence-id,
   "event": "urn:ebw:scc:event:CommitFailure",
   "issuer": issuer,
@@ -287,7 +302,7 @@ etsi-reason-code = tstr .regexp "R[A-F]([0-9]{2}|XX)"
 | `recipient-not-active` | A.2, B.2 | Recipient suspended | RA05, RB06 |
 | `recipient-retired` | A.2, B.2, D.2 | Recipient retired or closed | RA05, RB21, RD21 |
 | `recipient-merged` | A.2, B.2, D.2 | Recipient merged; see successor in registry document | RA05, RB21, RD21 |
-| `unknown-address` | A.2, B.2 | No such EBW URL, or no eligible endpoint for the role | RA05, RB21 |
+| `unknown-address` | A.2, B.2 | No such digital address, or no eligible endpoint for the role | RA05, RB21 |
 | `no-keypackage` | A.2, B.2 | An eligible endpoint has no KeyPackage (doc 3 §5.1) | RA05, RB06 |
 | `membership-mismatch` | B.2 | Session not correctly formed at the receiving RDS | RB06 |
 | `rds-unreachable` | B.3 | Receiving RDS not reached before expiry | RB09 |
@@ -296,7 +311,7 @@ etsi-reason-code = tstr .regexp "R[A-F]([0-9]{2}|XX)"
 | `refused` | C.4 | A recipient endpoint refused the message | RC08 |
 | `expired` | C.5 | Notified, but the policy was not met before expiry | RC09 |
 | `decryption-failed` | E.2 | Transferred; endpoints reported, but none reported a match | REXX |
-| `not-acknowledged` | E.2 | Transferred, but no decryption report before expiry | RE04 |
+| `not-acknowledged` | E.2 | Transferred, but no decryption report within the report limit (doc 4 §7.3): not delivered | RE04 |
 | `expired` | E.2 | Not transferred before expiry | RE04 |
 
 Positive events MAY carry a reason: RA01 for A.1, RB01 for B.1, RC07 for
@@ -386,6 +401,52 @@ Consent decisions in a quorum are endpoint statements embedded in C.3
 Commit failure evidence (§3.4) concerns a session, not a message, and is
 not part of any chain.
 
+### 3.8 Submission statements
+
+The sending endpoint signs a **submission statement** for each message it
+submits (doc 4 §7.1). It is signed like a decryption report (§4):
+
+```cddl
+submission-statement = {
+  "type": "submission-statement",
+  "message": message-ref,
+  "epoch": uint,                     ; epoch in the PrivateMessage header
+  "epoch_authenticator": bstr,       ; for that epoch
+  "owner": digital-address,
+  "subject": subject-id,
+  "signed_at": time,
+  ? "capacity": capacity,            ; the capacity in which the sender acts
+}
+
+capacity = {
+  "role": tstr,                      ; e.g. "managing-director", "authorised-signatory"
+  ? "mandate": tstr,                 ; the mandate or power of attorney, as text or a reference
+  ? "attestation": bstr,             ; e.g. a representation EAA, carried as is
+}
+```
+
+`message` holds the values the evidence will carry: the delivery
+metadata, the plaintext hash, and the SHA-256 of the `MLSMessage`. The
+sending RDS embeds the statement in A.1 or A.2. Every value the sender
+contributes to the evidence is then signed by the sender, so the sender
+cannot later deny that it submitted the message with those values, or
+claim that its RDS changed them.
+
+**Capacity.** A sender acting for its organisation MAY state the
+`capacity` in which it sends: its `role` (for example managing director,
+authorised signatory, or a delegate under a power of attorney), the
+`mandate` behind it, and an `attestation` of it, such as a
+representation EAA. Because A.1 or A.2 embeds the statement, the
+evidence records the stated capacity, so the recipient and any later
+verifier can see on whose authority the message was sent. SCC carries
+the attestation without interpreting it. The sending RDS MAY check it
+under its policy, and a verifier checks it under the attestation's own
+rules. The capacity is distinct from the endpoint's roles in its
+credential (doc 2), which say what the endpoint may send from, not on
+whose authority it acts. Stated here, it is visible to both RDSes; a
+sender that wants to hide it from them puts it inside the message
+instead, where it is not evidenced.
+
 ## 4. Decryption reports
 
 Every recipient endpoint that receives a message MUST send a decryption
@@ -404,7 +465,7 @@ decryption-report = {
   ? "plaintext_hash": hash32,        ; "mismatch": salted, see below
   ? "epoch_authenticator": bstr,     ; "invalid-epoch": the endpoint's value
   ? "held_epoch": uint,              ; "invalid-epoch": see below
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "reported_at": time,
 }
@@ -454,7 +515,7 @@ commit-failure-report = {
   "epoch": uint,                     ; epoch the Commit would create
   "failure": "confirmation-tag" / "path-secret" / "welcome" / "other",
   ? "last_agreed": agreed-epoch,     ; absent if the endpoint never joined
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "reported_at": time,
 }
@@ -477,7 +538,7 @@ consent-decision = {
   "session_id": session-id,
   "envelope_hash": hash32,
   "decision": "accept" / "reject",
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   ? "holder": holder-id,             ; copied from the credential
   "decided_at": time,
@@ -499,7 +560,7 @@ embedded in C.3.
 | The `MLSMessage` | The sending RDS or either endpoint (§8) |
 | The application data (plaintext with salt) | Either endpoint |
 | Retained MLS state | The endpoint that retained it (§8) |
-| EBW URL logs | Either party, which gets them from the EDD through its EBW provider (doc 1 §6) |
+| Digital address logs | Either party, which gets them from the EDD through its RDS (doc 1 §6) |
 | EDD certificates | The EDD metadata (doc 1 §6.6) |
 
 The verifier returns one of three verdicts, as in the SBM design study:
@@ -522,7 +583,17 @@ The verifier returns one of three verdicts, as in the SBM design study:
    RDS does (doc 3 §6.2). Check that each artefact's `group_context`
    equals the recomputed one for the message's epoch.
 4. Check that SHA-256 of the `MLSMessage` equals `envelope_hash`.
-5. If the plaintext is presented, check that SHA-256 of the application
+5. Check the `submission_statement` in A.1 or A.2: it verifies under the
+   credential it carries; that credential is the one of the `endpoint`
+   the artefact names, and was not revoked at `event_time`; and it
+   states the artefact's `message` and `mls.epoch_authenticator`.
+   Credentials are checked as of the artefact's issuance: against the
+   head statements and status list tokens the artefact embeds, which
+   were current at `event_time`. A later suspension or revocation,
+   whether of the endpoint credential or of the digital address, does
+   not invalidate evidence issued before it, and the verifier does not
+   fetch the current status.
+6. If the plaintext is presented, check that SHA-256 of the application
    data equals `plaintext_hash`, and that its metadata equals `message`.
    This fixes the content the sender committed to. Equivocation is not
    possible: only one plaintext matches.
@@ -533,7 +604,8 @@ If the message ended in E.1, it was delivered: E.1 embeds a `match`
 report, in which the recipient agrees with the sender. If it ended in E.2, the sender may
 dispute the failed handover. With reason `decryption-failed` the
 recipient claims it could not decrypt; with `not-acknowledged` it took
-the message but never said. The verifier looks at the recipient side's
+the message but never said, so the message was not delivered (§8) and
+the case usually ends there. The verifier looks at the recipient side's
 decryption reports, which E.2 embeds, and picks the case:
 
 ```mermaid
@@ -647,28 +719,38 @@ decrypt it.
 | Each RDS | Every evidence artefact it issued or received; the session log (creation GroupInfo, Commits, Welcomes); head statements relied on | The evidence retention period in its metadata (doc 4 §3) |
 | Sending RDS | The `MLSMessage` of each message | The evidence retention period |
 | Sender endpoint | The application data (plaintext with salt) of each message | As long as it may need to prove content |
-| Sender endpoint | Its MLS state at the start of each epoch it sent in | Until each message it sent in that epoch has a `match` report; otherwise for the dispute period |
+| Sender endpoint | Its MLS state at the start of each epoch it sent in | Until each message it sent in that epoch has ended in E.1 or in E.2 `not-acknowledged` or `expired`; for a message that ended in E.2 `decryption-failed` (a NACK), for the dispute period |
 | Recipient endpoint | Nothing for a message it reports as `match` | — |
 | Recipient endpoint | For a message it reports as `mismatch`, the salt and application data behind its `plaintext_hash` | The dispute period |
 | Recipient endpoint | Its MLS state at the start of its last agreed epoch and of the last epoch it created with its own Commit, and the private keys of KeyPackages it may still join with | Until it holds a later epoch whose authenticator equals the sender's, as shown in a delivered message's metadata (doc 4 §7.3) |
+
+An RDS MUST give the owner access, through any of its endpoints, to
+the evidence and session logs it retains for that owner's messages, for
+as long as it retains them (doc 4 §7.7). An owner that needs them for
+longer keeps its own copies. Before it moves to another RDS (doc 1
+§3.6), the owner SHOULD fetch what it wants to keep: the former RDS
+still retains its evidence, but the owner's endpoints can no longer
+authenticate there (doc 4 §4.1).
 
 The **dispute period** is set by the evidence policy. It SHOULD match the
 limitation periods that apply to the messages exchanged.
 
 The recipient's retention is short in normal operation: it ends as soon as
 the recipient processes a message whose epoch authenticator matches its own. The
-sender's retention ends as soon as a recipient endpoint reports a match.
+sender's retention for an epoch ends once every message sent in it has
+been acknowledged or has timed out. The report limit (doc 4 §7.3) bounds
+that wait, so only state relating to a NACK is kept longer.
 
 **Silence.** A recipient that takes a message but sends no report
-before `expires_at` gets E.2 with reason `not-acknowledged` (doc 4 §7.3).
-This is distinct from a message that was never transferred (`expired`):
-the evidence shows that the ciphertext reached the recipient's
-endpoints, and that the recipient said nothing about decrypting it. In a
-dispute the recipient has not said whether it agrees with the sender's
-epoch authenticator, so the verifier
-can only show that the message decrypts under the state the sender
-presents (§7.4), whose GroupContext matches the log. Whether that is
-enough is a matter for the applicable law.
+within the report limit gets E.2 with reason `not-acknowledged` (doc 4
+§7.3), and the message is **not delivered**. A recipient can thus make
+delivery fail by staying silent, but the failure is clear to both sides
+rather than ambiguous, and the sender can send again. The evidence still
+shows that the ciphertext reached the recipient's endpoints (unlike
+`expired`), which is why a recipient endpoint MUST report before it
+presents the plaintext (doc 4 §7.5). Since the message was not
+delivered, there is no decryption to dispute, and the sender need not
+keep its MLS state for it.
 
 ## 9. Mapping to ETSI EN 319 522-2
 
@@ -685,7 +767,7 @@ Evidence components (EN 319 522-2 clause 8, Table 13):
 | R01 Evidence issuer policy identifier | Always (1 or more) | `issuer.policies` |
 | R02 Evidence issuer details | Always | `issuer.name`, `issuer.rds` and the seal certificate |
 | R03 Signature by issuing ERDS | Always | The COSE_Sign1 seal and its timestamp (§2) |
-| I01, I05 Identity attributes | Optional | Not used; the EBW URL and the identifiers in its registry document (doc 1 §4) identify the owners |
+| I01, I05 Identity attributes | Optional | Not used; the digital address and the identifiers in its registry document (doc 1 §4) identify the owners |
 | I02 Sender's identifier | Always | `message.from.owner` |
 | I06 Recipient's identifier | Always | `message.to.owner` |
 | I09 Recipient referred to by the evidence | C, D and E events | `message.to.owner` (one recipient per message) |
@@ -697,13 +779,16 @@ Evidence components (EN 319 522-2 clause 8, Table 13):
 | M03 Submission date and time | A events | `message.sent_at` |
 | M04 External system | F events | Not used; SCC has no gateways |
 | M05 External ERDS | B events | `peer` |
-| E01 Extensions | Optional | `mls`, `heads`, `prev`, `endpoint`, `handovers`, `decisions`, `reports`, `eligible_holders` |
+| E01 Extensions | Optional | `protocol`, `mls`, `heads`, `prev`, `endpoint`, `handovers`, `decisions`, `reports`, `eligible_holders`, `submission_statement` |
 
 ## 10. Security considerations
 
 - **What evidence proves.** An RDS's seal shows that the RDS made a
   statement. The statement is the RDS's own observation. Its
-  qualification and supervision are what make it credible.
+  qualification and supervision are what make it credible. The endpoint
+  statements it embeds (submission statements, consent decisions and
+  decryption reports) are the endpoints' own, and do not rest on the
+  RDS.
 - **What evidence reveals.** Evidence holds hashes, identifiers and
   times, never plaintext. The salted plaintext hash does not reveal
   content. Embedded endpoint statements reveal subject IDs and holders.

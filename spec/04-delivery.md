@@ -63,8 +63,8 @@ SCC uses WMP's error codes where they fit, and adds codes in the range
 | -31107 | Duplicate message ID | The message ID was used for a different message |
 | -31108 | Bad time | `sent_at` or `expires_at` is out of range |
 | -31109 | Owner not active | An EBW owner is suspended, retired, merged or closed. `data` has `owner` and `status` |
-| -31110 | Unknown address | The EBW URL does not exist, or the role has no eligible endpoints |
-| -31111 | Wrong RDS | The EBW URL is not served by this RDS |
+| -31110 | Unknown address | The digital address does not exist, or the role has no eligible endpoints |
+| -31111 | Wrong RDS | The digital address is not served by this RDS |
 | -31112 | Evidence incomplete | The message has no terminal event yet, or the RDS does not yet hold its whole evidence chain |
 
 When a rejection must be evidenced (§7.1, §7.2), the error `data` carries
@@ -84,8 +84,10 @@ its `erds` object.
   "trust_domains": ["eu-qualified"],
   "versions": ["scc/1"],
   "endpoints": {
-    "client": "wss://rds.example-provider.eu/scc",
-    "federation": "https://rds.example-provider.eu/scc/federation"
+    "scc/1": {
+      "client": "wss://rds.example-provider.eu/scc/1",
+      "federation": "https://rds.example-provider.eu/scc/1/federation"
+    }
   },
   "cipher_suites": [1, 2],
   "consignment_modes": ["basic", "consented"],
@@ -93,6 +95,7 @@ its `erds` object.
   "max_ttl": 2592000,
   "session_idle_limit": 31536000,
   "max_clock_skew": 300,
+  "report_limit": 600,
   "expiry": true,
   "scheduled_delivery": false,
   "assurance": {
@@ -111,15 +114,16 @@ its `erds` object.
 |---|---|
 | `governing_body` | The legal person operating the RDS: name and identifier. |
 | `trust_domains` | Trust domains the RDS belongs to. `eu-qualified` means it is a qualified ERDS on the EU Trusted Lists. |
-| `versions` | Supported protocol versions. |
-| `endpoints.client` | WebSocket URL for endpoints. |
-| `endpoints.federation` | HTTPS URL for other RDSes. |
+| `versions` | Supported protocol versions, most preferred first (§3.1). |
+| `endpoints.{version}.client` | WebSocket URL for endpoints, for that version. |
+| `endpoints.{version}.federation` | HTTPS URL for other RDSes (the relay interface), for that version. |
 | `cipher_suites` | MLS cipher suites accepted. |
 | `consignment_modes` | Consignment modes supported as receiving RDS. |
 | `max_message_size` | Largest MLSMessage accepted, in bytes. |
 | `max_ttl` | Longest `expires_at - sent_at` accepted, in seconds. |
 | `session_idle_limit` | Idle time after which sessions may be closed, in seconds. |
 | `max_clock_skew` | Largest difference between `sent_at` and the RDS's clock that it accepts, in seconds. |
+| `report_limit` | Time after the first transfer by which a decryption report must arrive, in seconds (§7.3). Set by the channel's policy: 600 for `scc/1`. |
 | `expiry` | Support for expiry (`expires_at`). Always `true`. |
 | `scheduled_delivery` | Support for scheduled delivery. Always `false` in this version. |
 | `assurance` | Levels of assurance (URIs) the RDS supports for identifying its owners and authenticating their endpoints. |
@@ -131,6 +135,41 @@ The fields cover the ERDS capability metadata required by EN 319 522-2
 clause 9.4.4 (Table 14). The JSON Schema is
 [`schemas/rds-metadata.schema.json`](schemas/rds-metadata.schema.json).
 The document SHOULD be cacheable for up to one day.
+
+### 3.1 Protocol versions
+
+SCC evolves "make before break": a new version is deployed beside the
+old, used wherever both RDSes support it, and the old version is dropped
+once no RDS needs it. A version is named `scc/N`.
+
+The channel's common interoperability policy keeps the list of
+recognised versions. Support for a version is optional unless the
+policy marks it:
+
+- **Required:** every RDS MUST support it. At any time at least one
+  version is Required, so that any two RDSes can interoperate.
+- **Forbidden:** no RDS may support it.
+
+When the policy moves a version from one state to another, it sets a
+date by which RDSes must comply. A version is introduced by defining its
+profile, its interoperability tests and test network procedures, and
+its assessment standards, then assessing providers, before RDSes offer
+it in production.
+
+An RDS lists the versions it supports in `versions`, most preferred
+first, and gives separate `endpoints` for each. A caller (an endpoint or
+another RDS) MUST check the metadata against the policy: an RDS that
+lacks a Required version, or offers a Forbidden one, does not follow the
+policy, and the caller MUST NOT use it. The caller then picks the first
+version in its own order of preference that the RDS lists and that is
+not Forbidden, and uses that version's endpoints. The choice of
+endpoints selects the version. On the endpoint connection, `scc.connect`
+confirms it (§4.1).
+
+Evidence names the version under which it was issued (doc 5 §3.2), so
+that it stays verifiable after the version is retired. The algorithms
+that seal and timestamp evidence migrate on their own schedule (for
+example, to post-quantum signatures), independently of MLS.
 
 ## 4. Connections
 
@@ -146,7 +185,8 @@ The connections carry the interfaces of EN 319 522-1 clause 5:
 
 ### 4.1 Endpoint to home RDS
 
-An endpoint connects to `endpoints.client` with WebSocket (RFC 6455) over
+An endpoint connects to `endpoints.{version}.client`, for the version
+it picked (§3.1), with WebSocket (RFC 6455) over
 TLS 1.3, using subprotocol `scc.v1`. Each text frame holds one JSON-RPC
 message. Both sides send requests and notifications.
 
@@ -171,7 +211,7 @@ connect-proof-body = {
   "type": "connect-proof",
   "challenge": bstr,      ; from scc.connect
   "rds": tstr,            ; this RDS's URL
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "signed_at": time,
 }
@@ -184,8 +224,11 @@ The RDS checks that:
 2. the credential is valid (doc 2 §3), with `iss` = `owner` and
    `sub` = `subject`;
 3. the signature verifies under the credential's `cnf` key;
-4. the registry document for the EBW URL names this RDS (`rds` = this
+4. the registry document for the digital address names this RDS (`rds` = this
    RDS's URL).
+
+`scc.authenticate` MAY also carry `epoch_check: true`, to have each
+message offered before it is transferred (§7.3.1).
 
 Until authentication succeeds, the RDS MUST reject every other request
 with `-31002`. A connection serves one endpoint.
@@ -194,7 +237,7 @@ Example:
 
 ```json
 {"jsonrpc": "2.0", "id": "c1", "method": "scc.connect",
- "params": {"versions": ["scc/1"], "owner": "ebw:zloeskxezkk6rcwjazemu3kv",
+ "params": {"versions": ["scc/1"], "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn",
             "subject": "Kq7vT2mXr9Lp"}}
 
 {"jsonrpc": "2.0", "id": "c1",
@@ -233,15 +276,17 @@ resumption token is needed: the endpoint simply authenticates again.
 ### 4.3 RDS to RDS
 
 An RDS calls another RDS by sending one JSON-RPC request in an HTTPS POST
-to the peer's `endpoints.federation` URL, with `Content-Type:
+to the peer's `endpoints.{version}.federation` URL, for the version it
+picked (§3.1), with `Content-Type:
 application/json`. The response is in the HTTP response body.
 
 Both sides MUST use TLS 1.3 with mutual authentication. Each side MUST:
 
 1. check that the peer's certificate is valid, is for the host of the
-   peer's RDS URL, and is qualified (on an EU Trusted List);
-2. check that the peer is the home RDS of the EBW URL on whose behalf it
-   acts. For example, RDS A may relay a message only from an EBW URL whose
+   peer's RDS URL, and is qualified (on an EU Trusted List), and that the
+   peer follows the version policy (§3.1);
+2. check that the peer is the home RDS of the digital address on whose behalf it
+   acts. For example, RDS A may relay a message only from a digital address whose
    state names RDS A.
 
 Every federation request is idempotent. A request can be retried with the
@@ -285,7 +330,7 @@ the address is served by another RDS, its home RDS calls
 
 ```json
 {"jsonrpc": "2.0", "id": "k2", "method": "scc.keypackage.get",
- "params": {"address": {"owner": "ebw:b6dfjgp65nghmp7glsnrbvq4", "role": "invoices"},
+ "params": {"address": {"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "role": "invoices"},
             "cipher_suite": 1}}
 
 {"jsonrpc": "2.0", "id": "k2",
@@ -308,7 +353,7 @@ IDs (used after a membership mismatch, doc 3 §5). The result:
 | `key_packages` | One KeyPackage for each requested eligible endpoint, if available |
 | `missing` | Subject IDs of eligible endpoints with no KeyPackage for the cipher suite |
 
-For an address with the caller's own EBW URL, the result leaves out the
+For an address with the caller's own digital address, the result leaves out the
 caller.
 
 If `missing` is not empty, the sender cannot form a correct session for
@@ -339,20 +384,28 @@ The sender submits a message with `wmp.message.deliver`:
    "message": "AAEAAgAQXA6a...",
    "meta": {
      "message_id": "AZLxo7bWdsSRiMFmJqsa8g",
-     "from": {"owner": "ebw:zloeskxezkk6rcwjazemu3kv", "role": "purchasing"},
-     "to": {"owner": "ebw:b6dfjgp65nghmp7glsnrbvq4", "role": "invoices"},
+     "from": {"owner": "ebw:fkmfpgtms22itk5dq3wdpkcn", "role": "purchasing"},
+     "to": {"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "role": "invoices"},
      "sent_at": 1792310460,
      "expires_at": 1793520060,
      "consignment": "consented"
    },
    "plaintext_hash": "q1y8E0nqVxWm6F5bP8fJ2tR3uYk9zC4hA7sD1gL0oPc",
-   "epoch_authenticator": "Yt7rE2wQ9kZb1xV4nM8cJ0sH3uF6gD5aL2pO9iK1mNw"
+   "epoch_authenticator": "Yt7rE2wQ9kZb1xV4nM8cJ0sH3uF6gD5aL2pO9iK1mNw",
+   "statement": "0oRYwaMBJgRYIGh..."
  }}
 ```
 
+`statement` is the sender's **submission statement** (doc 5 §3.8): the
+other parameters, the SHA-256 of `message` and its epoch, signed by the
+endpoint key. It makes the sender, not only its RDS, answerable for
+them.
+
 The sending RDS checks, in order:
 
-1. The caller is a member of the session, on the `from` side.
+1. The caller is a member of the session, on the `from` side, and
+   `statement` verifies under the caller's credential and states exactly
+   this request (else `-31106`).
 2. The `MLSMessage` is a `PrivateMessage` with `group_id` = `session_id`
    and `epoch` = the current epoch (else `-31101`).
 3. `from` and `to` are the session's two addresses, in that direction.
@@ -411,7 +464,8 @@ The sending RDS relays the message to the receiving RDS with
  }}
 ```
 
-The receiving RDS verifies the A.1 evidence, and repeats checks 2 to 9
+The receiving RDS verifies the A.1 evidence, including the submission
+statement it embeds, and repeats checks 2 to 9
 of §7.1 with its own data, with three differences. Each avoids rejecting,
 for good, a message that the sending RDS rightly accepted:
 
@@ -445,7 +499,7 @@ relay metadata of EN 319 522-2 clause 6:
 
 | Component | SCC |
 |---|---|
-| MD01 Metadata version | The protocol version agreed for the connection |
+| MD01 Metadata version | The protocol version selected for the peer (§3.1), also in each piece of evidence as `protocol` |
 | MD02 Relay date and time | `relayed_at` |
 | MD03 Expiry date and time | `meta.expires_at` |
 | MD04 Recipient required level of assurance | Not used; set by RDS policy |
@@ -492,28 +546,73 @@ with the endpoint and the time:
 1. **Transfer.** The endpoint confirms the item with `scc.queue.ack`. The
    ciphertext has now crossed to the endpoint.
 2. **Acknowledgement.** The endpoint decrypts the message and sends its
-   decryption report (§7.5). It MUST do so at once after the transfer.
+   decryption report (§7.5). It MUST do so at once after the transfer,
+   and before it presents the plaintext to a user.
 
 A handover **succeeds** when an endpoint holding the `to` role sends a
 `match` report. It fails if the endpoint reports any other result, or
 never reports.
+
+The **report limit** bounds the wait. It is set by the channel's common
+policy (600 seconds for `scc/1`), and the RDS publishes it in its
+metadata (§3). It runs from the first transfer of the message to any
+endpoint on the recipient's side. If no handover has succeeded when it
+passes, the message is not delivered, even if `expires_at` is later.
+Reports that arrive afterwards are kept but change nothing.
 
 The receiving RDS ends the message with exactly one outcome:
 
 | Outcome | Evidence | When |
 |---|---|---|
 | **Delivered** | E.1 ContentHandover | The first handover succeeds. The evidence embeds the `match` report. |
-| **Decryption failed** | E.2 ContentHandoverFailure, reason `decryption-failed` | Every member endpoint on the recipient's side has reported and none reported a match; or `expires_at` passes after at least one error report and no match. The evidence embeds the reports. |
-| **Not acknowledged** | E.2 ContentHandoverFailure, reason `not-acknowledged` | `expires_at` passes after at least one transfer, with no report at all. |
+| **Decryption failed** | E.2 ContentHandoverFailure, reason `decryption-failed` | Every member endpoint on the recipient's side has reported and none reported a match; or the report limit or `expires_at` passes after at least one error report and no match. The evidence embeds the reports. |
+| **Not acknowledged** | E.2 ContentHandoverFailure, reason `not-acknowledged` | The report limit (or `expires_at`, if earlier) passes after at least one transfer, with no report at all. |
 | **Not transferred** | E.2 ContentHandoverFailure, reason `expired` | `expires_at` passes with no transfer. |
 
-Only E.1 means the message was delivered. There is no separate timer:
-the recipient has until `expires_at` to complete a handover. E.1 and E.2
-list every handover attempt in `handovers`, with its steps and result.
+Only E.1 means the message was delivered. A recipient can make delivery
+fail by staying silent, but then both sides see that it failed, and the
+sender's duty to retain MLS state ends (doc 5 §8). E.1 and E.2 list
+every handover attempt in `handovers`, with its steps and result.
 
 D.1 is not a final outcome. D-class events end a message only when
 consignment itself fails fatally: D.2 ContentConsignmentFailure when the
 recipient is retired, merged or closed (§7.8).
+
+#### 7.3.1 Epoch check before transfer
+
+As an option, an endpoint can confirm that it agrees with the sender's
+epoch authenticator before the content is transferred to it. Then the
+receiving RDS sees a disagreement about the MLS group state before the
+recipient sees the message. An endpoint asks for this with
+`epoch_check: true` in `scc.authenticate` (§4.1). It applies until the
+endpoint authenticates again without it.
+
+For such an endpoint, the receiving RDS queues an `scc.message.offer`
+notification in place of `wmp.message.deliver`. It carries everything
+but the ciphertext:
+
+```json
+{"jsonrpc": "2.0", "method": "scc.message.offer",
+ "params": {"seq": 419, "session_id": "XA6aB3x9...", "meta": { "...": "as in §7.1" },
+            "epoch": 1, "envelope_hash": "Jq4bT0...", "size": 2048,
+            "epoch_authenticator": "Yt7rE2wQ..."}}
+```
+
+Confirming the offer with `scc.queue.ack` is not a transfer. The endpoint
+compares the epoch authenticator with its own, as it would on delivery:
+
+- If they are equal, it calls `scc.message.take` with the message ID. The
+  RDS then queues `wmp.message.deliver` for that endpoint, and the
+  handover goes on as above. `queued` is false if the message has
+  already ended.
+- Otherwise it sends at once the decryption report it would have sent
+  after the transfer: `invalid-epoch`, or `join-failure` if it holds no
+  group for the session (doc 5 §4), with the `envelope_hash` from the
+  offer. The handover of that endpoint then has no `transferred_at`.
+
+An endpoint that ignores an offer does not count as transferred. If no
+endpoint takes the message, it ends at `expires_at` with reason
+`expired`.
 
 ```mermaid
 sequenceDiagram
@@ -581,7 +680,9 @@ sequenceDiagram
 
 After a message is transferred to it, each recipient endpoint MUST try to
 decrypt it and MUST send a decryption report (doc 5 §4) with
-`wmp.message.ack` at once, without waiting for user action. If it must
+`wmp.message.ack` at once, without waiting for user action, and within
+the report limit (§7.3). It MUST NOT present the plaintext to a user
+before it has sent the report. If it must
 first catch up on Commits (`scc.commit.fetch`), it does so and then
 reports.
 
@@ -646,6 +747,35 @@ Either side's endpoints can get the full evidence package with
 order, so an RDS composes a package only once it holds the whole chain,
 from A.1 to the terminal event. Until then, `scc.evidence.get` returns
 `-31112` (evidence incomplete).
+
+**Owner access.** The owner can see every message its RDS handled for
+it, and the evidence for each, whichever of its endpoints sent or
+received it. Any endpoint of the owner, once authenticated, can list
+them with `scc.evidence.list`, filtered by `sent_at` (`since`
+inclusive, `until` exclusive) or by session, and in pages of at most
+`limit` (default 100):
+
+```json
+{"jsonrpc": "2.0", "id": "h1", "method": "scc.evidence.list",
+ "params": {"since": 1792310400, "limit": 100}}
+
+{"jsonrpc": "2.0", "id": "h1",
+ "result": {"messages": [
+   {"message_id": "AZLxo7bWdsSRiMFmJqsa8g", "session_id": "XA6aB3x9...",
+    "from": {"owner": "ebw:fkmfpgtms22itk5dq3wdpkcn", "role": "purchasing"},
+    "to": {"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "role": "invoices"},
+    "sent_at": 1792310455, "direction": "sent",
+    "sender": {"owner": "ebw:fkmfpgtms22itk5dq3wdpkcn", "subject": "Kq7vT2mXr9Lp"},
+    "events": ["A.1", "B.1", "D.1", "E.1"], "terminal": "E.1"}],
+  "more": false}}
+```
+
+Entries are in order of `sent_at`. To get the next page, pass the last
+`message_id` as `cursor`. The endpoint gets each package with
+`scc.evidence.get`, and the session log with `scc.session.log` (§8.4).
+The RDS keeps these for the evidence retention period (doc 5 §8), so the
+owner can audit what was sent and received in its name, for example
+from a dashboard, without relying on the endpoints that took part.
 
 ### 7.8 Outcomes and holds
 
@@ -778,7 +908,7 @@ since registered or been revoked. The answering RDS chooses the period.
 
 ```json
 {"jsonrpc": "2.0", "id": "f1", "method": "scc.rds.subjects",
- "params": {"address": {"owner": "ebw:b6dfjgp65nghmp7glsnrbvq4", "role": "invoices"},
+ "params": {"address": {"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "role": "invoices"},
             "cipher_suite": 1}}
 
 {"jsonrpc": "2.0", "id": "f1",
@@ -808,19 +938,21 @@ Endpoint to home RDS:
 | `scc.commit.report` | request | §8.5 |
 | `wmp.message.deliver` | request | §7.1 |
 | `wmp.message.ack` | request | §7.4, §7.5 |
+| `scc.message.take` | request | §7.3.1 |
 | `scc.evidence.get` | request | §7.7 |
+| `scc.evidence.list` | request | §7.7 |
 
 Home RDS to endpoint (queued notifications, §4.2): `wmp.message.deliver`,
-`scc.consent.request`, `scc.handshake`, `wmp.evidence.notify`,
-`scc.keypackage.status`.
+`scc.message.offer`, `scc.consent.request`, `scc.handshake`,
+`wmp.evidence.notify`, `scc.keypackage.status`.
 
 The parameters and results of every method are defined in
 [`schemas/delivery.openrpc.json`](schemas/delivery.openrpc.json).
 
 ## 11. Security considerations
 
-- **Authorization.** An RDS acts only for EBW URLs whose state names it. A
-  federation peer that asks about, or relays for, an EBW URL it does not serve
+- **Authorization.** An RDS acts only for digital addresses whose state names it. A
+  federation peer that asks about, or relays for, a digital address it does not serve
   is rejected with `-31111`.
 - **Metadata.** RDSes see who talks to whom, when, and how much. Padding
   (doc 3 §7.1) hides exact sizes.

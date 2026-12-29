@@ -4,7 +4,7 @@
 use crate::cbor::{self, Value};
 use crate::cose::{self, CoseKey, ExtraHeaders, PrivateKey, Sign1};
 use crate::registry::RegistryDocument;
-use crate::types::{check_ebw_url, check_role, check_subject, EndpointRef};
+use crate::types::{check_digital_address, check_role, check_subject, EndpointRef};
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
@@ -119,7 +119,7 @@ impl EndpointClaims {
             roles,
             holder,
         };
-        check_ebw_url(&c.iss)?;
+        check_digital_address(&c.iss)?;
         check_subject(&c.sub)?;
         Ok(c)
     }
@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn status_list_roundtrip() {
         let k = PrivateKey::generate_ed25519();
-        let owner = "ebw:zloeskxezkk6rcwjazemu3kv";
+        let owner = "ebw:fkmfpgtms22itk5dq3wdpkcn";
         let t = StatusListToken::build(&k, owner, "https://x/1", &[0, 0, 0, 1, 0, 2, 0, 0], 100, 200, Some(10));
         assert_eq!(t.claims.bits, 2);
         assert_eq!(t.status(3).unwrap(), 1);

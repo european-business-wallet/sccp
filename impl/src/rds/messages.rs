@@ -5,7 +5,7 @@ use super::{ep_key, ConsentState, EpKey, Msg, Rds, Report, Session, State};
 use crate::delivery::{DeliverParams, EvidenceNotifyParams, MembershipMismatch, Meta};
 use crate::evidence::{
     self, Artefact, Assurance, ConsentDecision, Decision, DecryptionReport, EvidenceBody, EvidencePackage, Event,
-    Handover, MessageEvidence, MessageRef, MlsRef, Reason, ReportResult,
+    Handover, MessageEvidence, MessageRef, MlsRef, Reason, ReportResult, SubmissionStatement,
 };
 use crate::rpc::{self, RpcError, RpcResult};
 use crate::types::{AcceptancePolicy, Address, Consignment, OwnerStatus, EndpointRef};
@@ -40,6 +40,22 @@ fn reason(scc: &str, a: bool, text: impl Into<String>) -> Reason {
         (_, false) => "RB06",
     };
     Reason::new(code, Some(scc), Some(text.into()))
+}
+
+/// The `message-ref` for a message as delivered: what the evidence and the
+/// submission statement state.
+fn message_ref_of(p: &DeliverParams) -> MessageRef {
+    MessageRef {
+        message_id: p.meta.message_id.clone(),
+        session_id: p.session_id.clone(),
+        from: p.meta.from.clone(),
+        to: p.meta.to.clone(),
+        sent_at: p.meta.sent_at,
+        expires_at: p.meta.expires_at,
+        consignment: p.meta.consignment,
+        plaintext_hash: p.plaintext_hash.clone(),
+        envelope_hash: sha256(&p.message),
+    }
 }
 
 fn message_ref(m: &Msg) -> MessageRef {
@@ -107,7 +123,7 @@ impl Rds {
         });
         let handovers = if x.handovers {
             let mut h: Vec<Handover> = m.handovers.values().cloned().collect();
-            h.sort_by_key(|h| (h.transferred_at, h.subject.clone()));
+            h.sort_by_key(|h| (h.transferred_at.or(h.acknowledged_at), h.subject.clone()));
             if h.is_empty() { None } else { Some(h) }
         } else {
             None
@@ -115,6 +131,7 @@ impl Rds {
         let t = now();
         let body = MessageEvidence {
             v: 1,
+            protocol: crate::delivery::VERSION.into(),
             evidence_id: random_bytes(16),
             event: event.uri(),
             issuer: self.issuer(),
@@ -137,6 +154,7 @@ impl Rds {
             decisions: if x.decisions.is_empty() { None } else { Some(x.decisions.into_iter().map(ByteBuf::from).collect()) },
             reports: if x.reports.is_empty() { None } else { Some(x.reports.into_iter().map(ByteBuf::from).collect()) },
             eligible_holders: x.eligible_holders,
+            submission_statement: if matches!(event, Event::A1 | Event::A2) { m.statement.clone().map(ByteBuf::from) } else { None },
         };
         let art = self.sealer.seal(&body, t).map_err(RpcError::from)?;
         tracing::info!("evidence {} for message {}", event.code(), crate::util::b64u(mid));
@@ -317,7 +335,7 @@ impl Rds {
     }
 
     /// Endpoints to add and leaves to remove so that the members are
-    /// exactly the `required` (EBW URL, subject) pairs. Members of the
+    /// exactly the `required` (digital address, subject) pairs. Members of the
     /// `unchecked` owners are left as they are. With `check_status`, a
     /// member's credential must also be valid now.
     async fn membership_diff(
@@ -396,6 +414,7 @@ impl Rds {
             envelope_hash: sha256(&p.message),
             plaintext_hash: p.plaintext_hash.clone(),
             epoch_authenticator: p.epoch_authenticator.clone(),
+            statement: p.statement.clone(),
             epoch,
             send_local,
             recv_local,
@@ -409,6 +428,7 @@ impl Rds {
             handovers: Default::default(),
             reports: vec![],
             consigned: false,
+            offered: Default::default(),
             consent: None,
         }
     }
@@ -467,6 +487,17 @@ impl Rds {
         if !members.iter().any(|m| m.owner == caller.0 && m.subject == caller.1 && m.holds(&p.meta.from)) {
             return Err(RpcError::unauthorized("caller is not a member of the session on the from side"));
         }
+        // ... and its submission statement states exactly this request.
+        let raw = p.statement.as_deref().ok_or_else(|| RpcError::params("submission without statement"))?;
+        let stmt = evidence::parse_statement::<SubmissionStatement>(raw).map_err(|e| RpcError::new(rpc::E_INVALID_CREDENTIAL, format!("submission statement: {e:#}")))?;
+        let b = &stmt.body;
+        if (b.owner.as_str(), b.subject.as_str()) != (caller.0.as_str(), caller.1.as_str())
+            || b.message != message_ref_of(&p)
+            || b.epoch != header_epoch(&p)
+            || b.epoch_authenticator.as_ref() != p.epoch_authenticator
+        {
+            return Err(RpcError::new(rpc::E_INVALID_CREDENTIAL, "submission statement does not state this request"));
+        }
         let auth_at = st.endpoints.get(caller).map(|e| e.auth_at).unwrap_or(0);
         let sender_cred = st.endpoints.get(caller).map(|e| e.credential.clone()).ok_or_else(|| RpcError::unauthorized("unknown endpoint"))?;
         let assurance = Assurance::scc(&self.cfg.identity_policy, auth_at);
@@ -513,6 +544,7 @@ impl Rds {
             .collect();
         for k in others {
             let mut q = p.clone();
+            q.statement = None;
             q.submission_evidence = None;
             self.enqueue(&mut st, &k, "wmp.message.deliver", rpc::to_value(&q));
         }
@@ -523,6 +555,7 @@ impl Rds {
             let me = self.clone();
             let pr = session_peer.unwrap();
             let mut q = p.clone();
+            q.statement = None;
             q.submission_evidence = Some(a1.raw.clone());
             tokio::spawn(async move { me.relay(pr, mid, q).await });
         }
@@ -644,20 +677,10 @@ impl Rds {
         if b.event().ok() != Some(Event::A1) || b.issuer.rds != caller {
             return Err(RpcError::params("submission evidence is not A.1 from the caller"));
         }
-        let expect = MessageRef {
-            message_id: mid.clone(),
-            session_id: p.session_id.clone(),
-            from: p.meta.from.clone(),
-            to: p.meta.to.clone(),
-            sent_at: p.meta.sent_at,
-            expires_at: p.meta.expires_at,
-            consignment: p.meta.consignment,
-            plaintext_hash: p.plaintext_hash.clone(),
-            envelope_hash: sha256(&p.message),
-        };
-        if b.message != expect {
+        if b.message != message_ref_of(&p) {
             return Err(RpcError::params("A.1 does not match the relayed message"));
         }
+        b.check_submission_statement().map_err(|e| RpcError::params(format!("A.1: {e:#}")))?;
         if let Some(mls) = &b.mls {
             if mls.epoch_authenticator != p.epoch_authenticator {
                 return Err(RpcError::params("A.1 epoch authenticator differs from the relayed one"));
@@ -755,21 +778,46 @@ impl Rds {
         let m = st.messages.get_mut(mid).unwrap();
         m.consigned = true;
         m.recipients = recips.iter().map(|r| r.0.clone()).collect();
-        let p = DeliverParams {
+        let p = deliver_params(m);
+        let offer = crate::delivery::OfferParams {
+            seq: 0,
             session_id: m.session_id.clone(),
-            message: m.envelope.clone(),
             meta: m.meta.clone(),
-            plaintext_hash: m.plaintext_hash.clone(),
+            epoch: m.epoch,
+            envelope_hash: m.envelope_hash.clone(),
+            size: m.envelope.len() as u64,
             epoch_authenticator: m.epoch_authenticator.clone(),
-            submission_evidence: None,
-            relayed_at: None,
-            seq: None,
         };
         for (sub, _) in recips {
-            self.enqueue(st, &ep_key(&to_owner, &sub), "wmp.message.deliver", rpc::to_value(&p));
+            let k = ep_key(&to_owner, &sub);
+            // An endpoint that asked for it is offered the message first
+            // (§7.3.1); the others get it at once.
+            if st.endpoints.get(&k).is_some_and(|e| e.epoch_check) {
+                st.messages.get_mut(mid).unwrap().offered.insert(sub.clone());
+                self.enqueue(st, &k, "scc.message.offer", rpc::to_value(&offer));
+            } else {
+                self.enqueue(st, &k, "wmp.message.deliver", rpc::to_value(&p));
+            }
         }
         self.distribute(st, mid, &d1);
         Ok(())
+    }
+
+    /// `scc.message.take` (§7.3.1): an endpoint that was offered a message
+    /// agrees with the sender's epoch authenticator and takes it. Returns
+    /// whether the message was queued for it.
+    pub async fn take_offer(self: &Arc<Self>, caller: &EpKey, mid: &[u8]) -> RpcResult<bool> {
+        let mut st = self.st.lock().await;
+        let m = st.messages.get(mid).ok_or_else(|| RpcError::params("unknown message"))?;
+        if !m.offered.contains(&caller.1) || m.meta.to.owner != caller.0 {
+            return Err(RpcError::params("message was not offered to the caller"));
+        }
+        if m.terminal.is_some() {
+            return Ok(false);
+        }
+        let p = deliver_params(m);
+        self.enqueue(&mut st, caller, "wmp.message.deliver", rpc::to_value(&p));
+        Ok(true)
     }
 
     async fn notify_for_acceptance(self: &Arc<Self>, st: &mut State, mid: &[u8]) -> RpcResult<()> {
@@ -814,12 +862,13 @@ impl Rds {
             }
             match method.as_str() {
                 "wmp.message.deliver" if m.recipients.contains(&caller.1) => {
-                    m.handovers.entry(caller.1.clone()).or_insert(Handover {
+                    let h = m.handovers.entry(caller.1.clone()).or_insert(Handover {
                         subject: caller.1.clone(),
-                        transferred_at: t,
+                        transferred_at: None,
                         acknowledged_at: None,
                         result: None,
                     });
+                    h.transferred_at.get_or_insert(t);
                 }
                 "scc.consent.request" => {
                     let first = m.consent.as_ref().map(|c| !c.c6).unwrap_or(false);
@@ -886,7 +935,7 @@ impl Rds {
         if m.terminal.is_some() {
             return Ok(None);
         }
-        let h = m.handovers.entry(caller.1.clone()).or_insert(Handover { subject: caller.1.clone(), transferred_at: t, acknowledged_at: None, result: None });
+        let h = m.handovers.entry(caller.1.clone()).or_insert(Handover { subject: caller.1.clone(), transferred_at: None, acknowledged_at: None, result: None });
         h.acknowledged_at = Some(t);
         h.result = Some(r.result.as_str().into());
         let art = if success {
@@ -1009,7 +1058,7 @@ impl Rds {
         Ok(Some(a.raw))
     }
 
-    // ---- Expiry (§7.3, §7.4) ----
+    // ---- Expiry and the report limit (§7.3, §7.4) ----
 
     pub async fn expire(self: &Arc<Self>) {
         let mut st = self.st.lock().await;
@@ -1017,7 +1066,14 @@ impl Rds {
         let due: Vec<Vec<u8>> = st
             .messages
             .iter()
-            .filter(|(_, m)| m.recv_local && m.terminal.is_none() && m.meta.expires_at <= t && !m.evidence.is_empty())
+            .filter(|(_, m)| m.recv_local && m.terminal.is_none() && !m.evidence.is_empty())
+            .filter(|(_, m)| {
+                // The message ends at `expires_at`, or once the report limit
+                // after the first transfer passes without a successful
+                // handover (§7.3).
+                let first = m.handovers.values().filter_map(|h| h.transferred_at).min();
+                m.meta.expires_at <= t || first.is_some_and(|f| f + self.cfg.report_limit <= t)
+            })
             .map(|(k, _)| k.clone())
             .collect();
         for mid in due {
@@ -1043,6 +1099,50 @@ impl Rds {
     }
 
     // ---- Evidence packages (05-evidence.md §3.6) ----
+
+    /// `scc.evidence.list` (§7.7): every message this RDS handled for the
+    /// caller's owner, sent or received, by any of its endpoints, in order
+    /// of `sent_at`.
+    pub async fn evidence_list(&self, caller: &EpKey, p: crate::delivery::EvidenceListParams) -> crate::delivery::EvidenceListResult {
+        use crate::delivery::{EvidenceListEntry, EvidenceListResult};
+        let st = self.st.lock().await;
+        let owner = &caller.0;
+        let mut v: Vec<(&Vec<u8>, &super::Msg, bool)> = st
+            .messages
+            .iter()
+            .filter_map(|(k, m)| {
+                let sent = m.send_local && &m.meta.from.owner == owner;
+                let received = m.recv_local && &m.meta.to.owner == owner;
+                (sent || received).then_some((k, m, sent))
+            })
+            .filter(|(_, m, _)| p.since.is_none_or(|t| m.meta.sent_at >= t) && p.until.is_none_or(|t| m.meta.sent_at < t))
+            .filter(|(_, m, _)| p.session_id.as_ref().is_none_or(|s| *s == m.session_id))
+            .collect();
+        v.sort_by(|a, b| (a.1.meta.sent_at, a.0).cmp(&(b.1.meta.sent_at, b.0)));
+        if let Some(c) = &p.cursor {
+            if let Some(i) = v.iter().position(|(k, _, _)| *k == c) {
+                v.drain(..=i);
+            }
+        }
+        let limit = p.limit.unwrap_or(100).clamp(1, 1000) as usize;
+        let more = v.len() > limit;
+        v.truncate(limit);
+        let messages = v
+            .into_iter()
+            .map(|(k, m, sent)| EvidenceListEntry {
+                message_id: k.clone(),
+                session_id: m.session_id.clone(),
+                from: m.meta.from.clone(),
+                to: m.meta.to.clone(),
+                sent_at: m.meta.sent_at,
+                direction: if sent { "sent" } else { "received" }.into(),
+                sender: sent.then(|| EndpointRef { owner: m.sender.0.clone(), subject: m.sender.1.clone() }),
+                events: m.evidence.iter().filter_map(|a| a.message().and_then(|b| b.event().ok())).map(|e| e.code().to_string()).collect(),
+                terminal: m.terminal.map(|e| e.code().to_string()),
+            })
+            .collect();
+        EvidenceListResult { messages, more }
+    }
 
     pub async fn evidence_package(&self, caller: &EpKey, mid: &[u8]) -> RpcResult<Vec<u8>> {
         let st = self.st.lock().await;
@@ -1091,4 +1191,19 @@ impl Rds {
 /// (doc 5 §3.2).
 fn header_epoch(p: &DeliverParams) -> u64 {
     crate::mls::parse_mls_message(&p.message).ok().and_then(|m| m.epoch()).unwrap_or(0)
+}
+
+/// The consignment notification for a message (§7.3).
+fn deliver_params(m: &super::Msg) -> DeliverParams {
+    DeliverParams {
+        session_id: m.session_id.clone(),
+        message: m.envelope.clone(),
+        meta: m.meta.clone(),
+        plaintext_hash: m.plaintext_hash.clone(),
+        epoch_authenticator: m.epoch_authenticator.clone(),
+        statement: None,
+        submission_evidence: None,
+        relayed_at: None,
+        seq: None,
+    }
 }

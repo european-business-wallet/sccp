@@ -22,7 +22,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Owner administration: EBW URL, credentials, status lists.
+    /// Owner administration: digital address, credentials, status lists.
     Owner {
         #[command(subcommand)]
         cmd: OwnerCmd,
@@ -80,6 +80,17 @@ enum Cmd {
         /// Write the message ID to this file.
         #[arg(long)]
         id_out: Option<PathBuf>,
+        /// The capacity in which the sender acts, stated in the submission
+        /// statement (05-evidence.md §3.8), e.g. managing-director.
+        #[arg(long)]
+        capacity: Option<String>,
+        /// The mandate behind the capacity (free text or a reference).
+        #[arg(long, requires = "capacity")]
+        mandate: Option<String>,
+        /// A file holding an attestation of the capacity, such as a
+        /// representation EAA, carried as is.
+        #[arg(long, requires = "capacity")]
+        capacity_attestation: Option<PathBuf>,
     },
     /// Process queued handshakes, messages, consent requests and evidence.
     Sync {
@@ -94,6 +105,15 @@ enum Cmd {
         #[arg(long)]
         dir: PathBuf,
     },
+    /// List the owner's messages and their evidence, across all its
+    /// endpoints, from the home RDS (04-delivery.md §7.7).
+    History {
+        #[arg(long)]
+        dir: PathBuf,
+        /// Only messages sent at or after this Unix time.
+        #[arg(long)]
+        since: Option<u64>,
+    },
     /// Change how the endpoint answers.
     Configure {
         #[arg(long)]
@@ -106,6 +126,10 @@ enum Cmd {
         /// recipient would (`none` to stop).
         #[arg(long)]
         false_report: Option<String>,
+        /// Ask for each message to be offered before transfer, to check
+        /// the epoch authenticator first (04-delivery.md §7.3.1): on or off.
+        #[arg(long)]
+        epoch_check: Option<String>,
     },
     /// Write a verification bundle for a message.
     Export {
@@ -120,22 +144,27 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum OwnerCmd {
-    /// Generate keys and register an EBW URL with the EDD.
+    /// Generate keys and register a digital address with the EDD.
     Init {
         #[arg(long)]
         dir: PathBuf,
         #[arg(long)]
         edd: String,
-        /// Directory of the EBW provider that submits the owner's
-        /// operations (made with `owner provider-init`).
+        /// Directory of the home RDS (made with `scc-rds init`), which
+        /// submits the owner's operations. The demo stands in for
+        /// submitting through the RDS by using its seal key.
         #[arg(long)]
-        provider: PathBuf,
+        rds_dir: PathBuf,
         /// URL of the home RDS (its metadata).
         #[arg(long)]
         rds_url: String,
         /// Existing identifiers (type:value), e.g. vat:DE123456789.
         #[arg(long)]
         identifier: Vec<String>,
+        /// What the digital address is used for (01 §3.2). An owner may
+        /// register several digital addresses with the same identifiers.
+        #[arg(long, default_value = "general")]
+        purpose: String,
         /// Acceptance policies: role=any|all|quorum:N.
         #[arg(long)]
         policy: Vec<String>,
@@ -173,34 +202,16 @@ enum OwnerCmd {
         #[arg(long)]
         subject: String,
     },
-    /// As the owner's EBW provider, suspend, reinstate or retire the
-    /// owner with a status operation (01-discovery.md §3.1).
-    ProviderStatus {
-        /// Directory of the EBW provider (made with `owner provider-init`).
+    /// Audit the owner's log directly at the EDD, without relying on its
+    /// RDS (01-discovery.md §6.7).
+    Audit {
         #[arg(long)]
-        provider: PathBuf,
-        #[arg(long)]
-        edd: String,
-        #[arg(long)]
-        owner: String,
-        /// active, suspended or retired.
-        #[arg(long)]
-        status: String,
+        dir: PathBuf,
     },
-    /// Print the owner's EBW URL.
+    /// Print the owner's digital address.
     Url {
         #[arg(long)]
         dir: PathBuf,
-    },
-    /// Create an EBW provider's seal key and (self-signed demo)
-    /// certificate. The provider submits its owners' operations to the
-    /// EDD (01-discovery.md §3.6).
-    ProviderInit {
-        #[arg(long)]
-        dir: PathBuf,
-        /// Name of the EBW provider (used in its certificate subject).
-        #[arg(long)]
-        provider: String,
     },
 }
 
@@ -218,7 +229,7 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
         Cmd::Owner { cmd } => match cmd {
-            OwnerCmd::Init { dir, edd, provider, rds_url, identifier, policy } => {
+            OwnerCmd::Init { dir, edd, rds_dir, rds_url, identifier, purpose, policy } => {
                 let edd = scc::edd::EddClient::new(&edd, trust(&cli.trust)?)?;
                 let ids = identifier.iter().map(|i| Identifier::parse(i)).collect::<Result<Vec<_>>>()?;
                 let mut pols = BTreeMap::new();
@@ -226,7 +237,7 @@ async fn main() -> Result<()> {
                     let (r, v) = p.split_once('=').context("policy must be role=policy")?;
                     pols.insert(r.to_string(), AcceptancePolicy::parse(v)?);
                 }
-                let o = Owner::init(&dir, &edd, &provider, rds_url, ids, pols).await?;
+                let o = Owner::init(&dir, &edd, &rds_dir, rds_url, ids, purpose, pols).await?;
                 println!("{}", o.cfg.owner);
             }
             OwnerCmd::Issue { dir, request, out, roles, holder, validity } => {
@@ -246,17 +257,25 @@ async fn main() -> Result<()> {
                 o.publish_status(86400, Some(60)).await?;
                 println!("revoked {subject}");
             }
-            OwnerCmd::ProviderStatus { provider, edd, owner, status } => {
-                let edd = scc::edd::EddClient::new(&edd, trust(&cli.trust)?)?;
-                let status: scc::types::OwnerStatus = serde_json::from_value(serde_json::Value::String(status))?;
-                scc::owner::EbwProvider::load(&provider)?.set_status(&edd, &owner, status).await?;
-                println!("{owner}: status {}", status.as_str());
+            OwnerCmd::Audit { dir } => {
+                let o = Owner::load(&dir)?;
+                let edd = scc::edd::EddClient::new(&o.cfg.edd, trust(&cli.trust)?)?;
+                // The lowest-priority update key: any key in the log will do.
+                let key = o.cfg.update_keys.last().context("no update key")?;
+                let ops = edd.owner_audit(&o.cfg.owner, key).await?;
+                for (i, (op, overridden)) in ops.iter().enumerate() {
+                    let d = op.body.document();
+                    println!(
+                        "{i}: {} status={} rds={}{}",
+                        op.body.type_name(),
+                        d.status.as_str(),
+                        d.rds,
+                        if *overridden { " (overridden)" } else { "" }
+                    );
+                }
+                println!("{}: log of {} entries audits; the head statement names its last live entry", o.cfg.owner, ops.len());
             }
             OwnerCmd::Url { dir } => println!("{}", Owner::load(&dir)?.cfg.owner),
-            OwnerCmd::ProviderInit { dir, provider } => {
-                scc::owner::EbwProvider::init(&dir, &provider)?;
-                println!("EBW provider {provider}: seal key and certificate written to {}", dir.display());
-            }
         },
         Cmd::Init { dir, owner, rds, edd, roles, consent } => {
             Endpoint::init(&dir, &owner, &rds, &edd, roles, None)?;
@@ -273,7 +292,7 @@ async fn main() -> Result<()> {
             let me = e.me()?;
             println!("registered {}/{} at {} (KeyPackages: {:?})", me.owner, me.subject, c.rds, pool.available);
         }
-        Cmd::Send { dir, from_role, to, body, body_file, content_type, subject, consignment, ttl, id_out } => {
+        Cmd::Send { dir, from_role, to, body, body_file, content_type, subject, consignment, ttl, id_out, capacity, mandate, capacity_attestation } => {
             let mut e = Endpoint::open(&dir, trust(&cli.trust)?)?;
             let to = Address::parse(&to)?;
             let body = match (body, body_file) {
@@ -287,7 +306,15 @@ async fn main() -> Result<()> {
                 _ => bail!("consignment must be basic or consented"),
             };
             let mut c = e.connect().await?;
-            let (mid, code) = e.send(&mut c, &from_role, &to, body, &content_type, subject, consignment, ttl).await?;
+            let capacity = match capacity {
+                Some(role) => Some(scc::evidence::Capacity {
+                    role,
+                    mandate,
+                    attestation: capacity_attestation.map(|f| scc::util::read_file(&f)).transpose()?.map(serde_bytes::ByteBuf::from),
+                }),
+                None => None,
+            };
+            let (mid, code) = e.send(&mut c, &from_role, &to, body, &content_type, subject, consignment, ttl, capacity).await?;
             if let Some(p) = id_out {
                 scc::util::write_file(p, b64u(&mid))?;
             }
@@ -299,6 +326,24 @@ async fn main() -> Result<()> {
             for l in e.sync(&mut c, wait).await? {
                 println!("{l}");
             }
+        }
+        Cmd::History { dir, since } => {
+            let e = Endpoint::open(&dir, trust(&cli.trust)?)?;
+            let c = e.connect().await?;
+            let all = e.evidence_list(&c, since).await?;
+            for m in &all {
+                let who = m.sender.as_ref().map(|s| format!(" by {}", s.subject)).unwrap_or_default();
+                println!(
+                    "{} {:<8} {} -> {}{who} [{}]{}",
+                    b64u(&m.message_id),
+                    m.direction,
+                    m.from,
+                    m.to,
+                    m.events.join(" "),
+                    m.terminal.as_ref().map(|t| format!(" ended {t}")).unwrap_or_default()
+                );
+            }
+            println!("{} messages", all.len());
         }
         Cmd::List { dir } => {
             let e = Endpoint::open(&dir, trust(&cli.trust)?)?;
@@ -315,7 +360,7 @@ async fn main() -> Result<()> {
                 );
             }
         }
-        Cmd::Configure { dir, consent, false_report } => {
+        Cmd::Configure { dir, consent, false_report, epoch_check } => {
             let mut cfg: scc::endpoint::EndpointConfig = scc::util::read_json(dir.join("endpoint.json"))?;
             if let Some(c) = consent {
                 cfg.consent = c;
@@ -325,6 +370,12 @@ async fn main() -> Result<()> {
                 Some("none") => cfg.false_report = None,
                 Some(x @ ("decrypt-failed" | "invalid-epoch" | "silent")) => cfg.false_report = Some(x.into()),
                 Some(x) => bail!("--false-report must be decrypt-failed, invalid-epoch, silent or none, not {x}"),
+            }
+            match epoch_check.as_deref() {
+                None => {}
+                Some("on") => cfg.epoch_check = true,
+                Some("off") => cfg.epoch_check = false,
+                Some(x) => bail!("--epoch-check must be on or off, not {x}"),
             }
             scc::util::write_json(dir.join("endpoint.json"), &cfg)?;
         }

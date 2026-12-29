@@ -3,7 +3,7 @@
 //! The library holds the code shared by the binaries:
 //!
 //! - [`cbor`], [`cose`]: deterministic CBOR and COSE_Sign1;
-//! - [`owner`]: EBW URL operations and EDD statements (spec doc 1);
+//! - [`owner`]: Digital address operations and EDD statements (spec doc 1);
 //! - [`credential`]: endpoint credentials and status lists (doc 2);
 //! - [`evidence`], [`tsa`]: evidence artefacts and chains (doc 5);
 //! - [`certs`]: demo certificates and trust anchors.

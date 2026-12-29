@@ -43,6 +43,9 @@ pub struct RdsConfig {
     pub reservation_ttl: u64,
     /// How long a `scc.rds.subjects` answer may be cached.
     pub subjects_ttl: u64,
+    /// How long after the first transfer a recipient endpoint has to send
+    /// its decryption report (doc 4 §7.3).
+    pub report_limit: u64,
 }
 
 pub type EpKey = (String, String);
@@ -88,6 +91,8 @@ pub struct EndpointRec {
     pub kps: Vec<Kp>,
     pub queue: VecDeque<(u64, String, serde_json::Value)>,
     pub next_seq: u64,
+    /// The endpoint asked for offers before transfer (doc 4 §7.3.1).
+    pub epoch_check: bool,
 }
 
 impl EndpointRec {
@@ -110,6 +115,8 @@ pub struct ReservationRec {
 #[derive(Clone, Debug)]
 pub struct PeerRef {
     pub url: String,
+    /// The protocol version selected for this peer (doc 4 §3.1).
+    pub version: String,
     pub federation: String,
     pub metadata: RdsMetadata,
 }
@@ -176,6 +183,8 @@ pub struct Msg {
     pub envelope_hash: Vec<u8>,
     pub plaintext_hash: Vec<u8>,
     pub epoch_authenticator: Vec<u8>,
+    /// The sender's submission statement (doc 5 §3.8), for A.1 or A.2.
+    pub statement: Option<Vec<u8>>,
     pub epoch: u64,
     pub send_local: bool,
     pub recv_local: bool,
@@ -189,6 +198,8 @@ pub struct Msg {
     /// The artefact returned to the submitter or relayer (A.1/A.2, B.1/B.2).
     pub answer: Option<Vec<u8>>,
     pub recipients: Vec<String>,
+    /// Recipient endpoints offered the message before transfer (§7.3.1).
+    pub offered: HashSet<String>,
     pub handovers: BTreeMap<String, Handover>,
     pub reports: Vec<Report>,
     pub consigned: bool,
@@ -268,7 +279,7 @@ impl Rds {
     }
 
     /// The URI at which the RDS with URL `rds_url` hosts a status list for
-    /// an EBW URL.
+    /// a digital address.
     pub fn status_uri(rds_url: &str, owner: &str) -> String {
         format!("{}/status/{}", origin(rds_url), owner.strip_prefix("ebw:").unwrap_or(owner))
     }
@@ -282,13 +293,14 @@ impl Rds {
             },
             trust_domains: vec!["eu-qualified".into()],
             versions: vec![VERSION.into()],
-            endpoints: RdsEndpoints { client: self.client_url(), federation: self.federation_url() },
+            endpoints: [(VERSION.to_string(), RdsEndpoints { client: self.client_url(), federation: self.federation_url() })].into(),
             cipher_suites: vec![1, 2],
             consignment_modes: self.cfg.consignment_modes.clone(),
             max_message_size: self.cfg.max_message_size,
             max_ttl: self.cfg.max_ttl,
             session_idle_limit: self.cfg.session_idle_limit,
             max_clock_skew: self.cfg.max_clock_skew,
+            report_limit: self.cfg.report_limit,
             expiry: true,
             scheduled_delivery: false,
             assurance: AssuranceLevels {
@@ -311,7 +323,7 @@ impl Rds {
         }
     }
 
-    // ---- EBW URLs and peers ----
+    // ---- digital addresses and peers ----
 
     /// Whether this RDS is the home RDS of `owner`.
     pub async fn serves(&self, owner: &str) -> RpcResult<bool> {
@@ -338,7 +350,12 @@ impl Rds {
         }
         .await
         .map_err(|e| RpcError::internal(format!("RDS metadata {url}: {e:#}")))?;
-        let p = PeerRef { url: url.into(), federation: md.endpoints.federation.clone(), metadata: md };
+        // The peer must follow the version policy; its endpoints are those
+        // of the version selected (doc 4 §3.1).
+        let (version, eps) = md
+            .select(&self.trust.versions)
+            .map_err(|e| RpcError::new(rpc::E_PEER_UNREACHABLE, format!("RDS {url}: {e:#}")))?;
+        let p = PeerRef { url: url.into(), version, federation: eps.federation, metadata: md };
         self.peers.lock().unwrap().insert(url.into(), p.clone());
         Ok(p)
     }

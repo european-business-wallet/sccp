@@ -1,0 +1,70 @@
+[
+  << {
+    1: -8,
+    4: h'66ce51c730c4ca55aafd7c68f37bfceff06b7001269d835ade1800c67521e8f7',
+    "scc-cred": << [
+      << {
+        1: -8,
+        4: h'0b0b62baa42542c1347470fd2f8f26de737b78eef51d70dfd792ea3b1e9b6912'
+      } >>,
+      {},
+      << {
+        1: "ebw:fkmfpgtms22itk5dq3wdpkcn",
+        2: "Kq7vT2mXr9Lp",
+        4: 1794816000,
+        5: 1792224000,
+        6: 1792224000,
+        8: {
+          1: {
+            1: 1,
+            -1: 6,
+            -2: h'd1b90e33ce065307e6ac196de0e026967d4be1fc8d30f91a98539658b9c9406b'
+          }
+        },
+        65535: {
+          "status_list": {
+            "idx": 7,
+            "uri": "https://status.example-provider.eu/pgtms22i/1"
+          }
+        },
+        "roles": [
+          "default",
+          "purchasing"
+        ],
+        "holder": "h-41c9"
+      } >>,
+      h'4fc315e1021508829edd19593c5d661c06fc35698dbac0fdc4e6694b6d1c319d3500452925ffa5707330a9e8aec3a822fe920b712d29b790aad897555819b804'
+    ] >>
+  } >>,
+  {},
+  << {
+    "type": "submission-statement",
+    "epoch": 6,
+    "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn",
+    "message": {
+      "to": {
+        "role": "invoices",
+        "owner": "ebw:heotmsu3jvf2a27hrusfkh7s"
+      },
+      "from": {
+        "role": "purchasing",
+        "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn"
+      },
+      "sent_at": 1792310460,
+      "expires_at": 1793520060,
+      "message_id": h'b526aef1a341cfe6e5c377ed4c222888',
+      "session_id": h'7dbd06d023712b32c0964dcc971212a1',
+      "consignment": "consented",
+      "envelope_hash": h'cb16e5b7d31b6774db03d912a33fd4a8c8231f65e09afd33470a73349810493e',
+      "plaintext_hash": h'3d94d4bb53dcd66974cb55333e5fc57b1709bf235ed2128dbb380cdf4b3f640c'
+    },
+    "subject": "Kq7vT2mXr9Lp",
+    "capacity": {
+      "role": "purchasing-manager",
+      "mandate": "Purchasing authority up to EUR 10000"
+    },
+    "signed_at": 1792310460,
+    "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
+  } >>,
+  h'6b8436f0242b2c1cd0ed940868e09736e4566b95fc50fb0df71a08535610bb5445ed2915bab2eb125556431c72853dadc84ad0e73618a81b1d55a26f1506dc03'
+]

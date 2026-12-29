@@ -1,9 +1,9 @@
-//! EBW URL operations, registry document, and EDD statements (01-discovery.md).
+//! Digital address operations, registry document, and EDD statements (01-discovery.md).
 
 use crate::cbor;
 use crate::certs::{TrustKind, TrustStore};
 use crate::cose::{self, CoseKey, ExtraHeaders, PrivateKey, Sign1};
-use crate::types::{check_ebw_url, AcceptancePolicy, OwnerStatus, Identifier};
+use crate::types::{check_digital_address, AcceptancePolicy, OwnerStatus, Identifier};
 use crate::util::{base32_lower, sha256};
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
@@ -18,9 +18,11 @@ pub struct RegistryDocument {
     /// The home RDS's URL (§3.2).
     pub rds: String,
     pub identifiers: Vec<Identifier>,
+    /// What this digital address is used for (§3.2).
+    pub purpose: String,
     pub acceptance_policies: BTreeMap<String, AcceptancePolicy>,
     pub status: OwnerStatus,
-    /// For `merged`, the EBW URL of the successor (§3.2).
+    /// For `merged`, the digital address of the successor (§3.2).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub successor: Option<String>,
     pub signed_at: u64,
@@ -51,6 +53,9 @@ impl RegistryDocument {
         if !self.rds.starts_with("https://") || self.rds.len() <= 8 {
             bail!("rds must be an https URL");
         }
+        if self.purpose.is_empty() || self.purpose.len() > 64 {
+            bail!("purpose must have 1 to 64 characters");
+        }
         if !self.acceptance_policies.contains_key("default") {
             bail!("acceptance_policies must have a default entry");
         }
@@ -60,7 +65,7 @@ impl RegistryDocument {
             }
         }
         match (&self.status, &self.successor) {
-            (OwnerStatus::Merged, Some(s)) => check_ebw_url(s)?,
+            (OwnerStatus::Merged, Some(s)) => check_digital_address(s)?,
             (OwnerStatus::Merged, None) => bail!("merged status needs a successor"),
             (_, Some(_)) => bail!("successor is only for merged status"),
             _ => {}
@@ -123,6 +128,8 @@ struct OpBodyWire {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     identifiers: Option<Vec<Identifier>>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    purpose: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
     acceptance_policies: Option<BTreeMap<String, AcceptancePolicy>>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     status: Option<OwnerStatus>,
@@ -137,7 +144,7 @@ struct OpBodyWire {
 pub enum OpBody {
     Create(RegistryDocument),
     Update { prev: Vec<u8>, state: RegistryDocument },
-    /// Sealed by the owner's EBW provider (§3.1).
+    /// Sealed by the owner's RDS (§3.1).
     Status { prev: Vec<u8>, state: RegistryDocument },
 }
 
@@ -171,6 +178,7 @@ impl OpBody {
             credential_keys: None,
             rds: None,
             identifiers: None,
+            purpose: None,
             acceptance_policies: None,
             status: None,
             successor: None,
@@ -181,6 +189,7 @@ impl OpBody {
         w.credential_keys = Some(s.credential_keys.clone());
         w.rds = Some(s.rds.clone());
         w.identifiers = Some(s.identifiers.clone());
+        w.purpose = Some(s.purpose.clone());
         w.acceptance_policies = Some(s.acceptance_policies.clone());
         w.status = Some(s.status);
         w.successor = s.successor.clone();
@@ -195,6 +204,7 @@ impl OpBody {
                 credential_keys: w.credential_keys.clone().ok_or_else(|| anyhow!("missing credential_keys"))?,
                 rds: w.rds.clone().ok_or_else(|| anyhow!("missing rds"))?,
                 identifiers: w.identifiers.clone().ok_or_else(|| anyhow!("missing identifiers"))?,
+                purpose: w.purpose.clone().ok_or_else(|| anyhow!("missing purpose"))?,
                 acceptance_policies: w
                     .acceptance_policies
                     .clone()
@@ -245,16 +255,16 @@ impl Operation {
         Operation::parse(&raw).expect("own operation parses")
     }
 
-    /// Seal a status operation with the EBW provider's seal (§3.1).
+    /// Seal a status operation with the RDS's seal (§3.1).
     pub fn seal(body: OpBody, sealer: &Sealer) -> Operation {
         Operation::parse(&sealer.seal(&body.encode())).expect("own operation parses")
     }
 
-    /// Verify the EBW provider's seal on a status operation (§3.1, §3.3
+    /// Verify the RDS's seal on a status operation (§3.1, §3.3
     /// item 2) as of `t`, and return the subject of its certificate.
     pub fn verify_seal(&self, trust: &TrustStore, t: u64) -> Result<String> {
         let chain = self.cose.x5chain();
-        let key = trust.check_chain(&chain, TrustKind::Ebw, t)?;
+        let key = trust.check_chain(&chain, TrustKind::Rds, t)?;
         self.cose.verify(&key)?;
         Ok(crate::certs::cert_subject(&chain[0]))
     }
@@ -289,7 +299,7 @@ pub struct SubmissionBody {
     pub submitted_at: u64,
 }
 
-/// An operation sealed by the owner's EBW provider for submission to the
+/// An operation sealed by the owner's RDS for submission to the
 /// EDD (§3.6).
 #[derive(Clone, Debug)]
 pub struct Submission {
@@ -322,21 +332,21 @@ impl Submission {
         Ok(Submission { raw: raw.to_vec(), cose, body, op })
     }
 
-    /// Verify the EBW provider's seal against the trusted provider
-    /// certificates, as of time `t`.
+    /// Verify the RDS's seal against the trusted RDS certificates, as of
+    /// time `t`.
     pub fn verify(&self, trust: &TrustStore, t: u64) -> Result<()> {
-        let key = trust.check_chain(&self.cose.x5chain(), TrustKind::Ebw, t)?;
+        let key = trust.check_chain(&self.cose.x5chain(), TrustKind::Rds, t)?;
         self.cose.verify(&key)
     }
 
-    /// The EBW provider that sealed the submission: the subject of its
+    /// The RDS that sealed the submission: the subject of its
     /// certificate.
-    pub fn provider(&self) -> String {
+    pub fn sealer(&self) -> String {
         self.cose.x5chain().first().map(|c| crate::certs::cert_subject(c)).unwrap_or_default()
     }
 }
 
-/// Derive the EBW URL from an encoded create operation (§2).
+/// Derive the digital address from an encoded create operation (§2).
 pub fn url_from_create(raw: &[u8]) -> String {
     format!("ebw:{}", &base32_lower(&sha256(raw))[..24])
 }
@@ -396,7 +406,7 @@ impl HeadStatement {
         if body.st_type != "head-statement" {
             bail!("not a head statement");
         }
-        check_ebw_url(&body.owner)?;
+        check_digital_address(&body.owner)?;
         Ok(HeadStatement { raw: raw.to_vec(), cose, body })
     }
 
@@ -428,19 +438,22 @@ pub struct RegistrationRequest {
     pub submission: ByteBuf,
 }
 
-/// The answer to a lookup (§4, §6.3): the head operation of the EBW URL
-/// to which an identifier is bound, in its submission, with its head
-/// statement.
+/// The answer to a lookup (§4, §6.3): for each digital address to which an
+/// identifier is bound, its head operation in its submission, with its
+/// head statement.
+pub type LookupResponse = Vec<LookupEntry>;
+
+/// One digital address in a lookup response (§6.3).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct LookupResponse {
+pub struct LookupEntry {
     pub submission: ByteBuf,
     pub head: ByteBuf,
 }
 
-impl LookupResponse {
-    /// Check a lookup response for `id` (§4 steps 2 to 4) as of `t`, and
-    /// return the EBW URL, its registry document and the head statement.
+impl LookupEntry {
+    /// Check a lookup entry for `id` (§4 steps 2 to 4) as of `t`, and
+    /// return the digital address, its registry document and the head statement.
     /// The caller checks the head statement against the EDD status list
     /// (step 1).
     pub fn check(&self, id: &Identifier, trust: &TrustStore, t: u64) -> Result<(String, RegistryDocument, HeadStatement)> {
@@ -451,7 +464,7 @@ impl LookupResponse {
             bail!("head statement does not name the operation in the submission");
         }
         sub.verify(trust, sub.body.submitted_at)
-            .map_err(|e| anyhow!("EBW provider seal: {e:#}"))?;
+            .map_err(|e| anyhow!("RDS seal: {e:#}"))?;
         let doc = sub.op.body.document().clone();
         if !doc.identifiers.contains(id) {
             bail!("registry document of {} does not list {}:{}", head.body.owner, id.id_type, id.value);
@@ -493,12 +506,12 @@ pub struct ResolvedDocument {
 
 impl ResolvedDocument {
     /// Check a `resolution-response`: the head statement verifies, names
-    /// this EBW URL, and its `head` is the hash of the operation.
+    /// this digital address, and its `head` is the hash of the operation.
     pub fn from_response(owner: &str, resp: &ResolutionResponse, trust: &TrustStore, now: u64) -> Result<Self> {
         let head = HeadStatement::parse(&resp.head)?;
         head.verify(trust, now)?;
         if head.body.owner != owner {
-            bail!("head statement names another EBW URL");
+            bail!("head statement names another digital address");
         }
         let operation = Operation::parse(&resp.operation)?;
         if operation.hash() != head.body.head {
@@ -509,25 +522,24 @@ impl ResolvedDocument {
     }
 }
 
-/// Audit an EBW URL log (§6.4): the first entry is a create operation whose
-/// hash gives the EBW URL; each entry's submission seal verifies; each
+/// Audit a digital address log (§6.4): the first entry is a create operation whose
+/// hash gives the digital address; each entry's submission seal verifies; each
 /// entry is validly signed against the registry document its `prev`
-/// names (or, for a status operation, sealed by the owner's current EBW
-/// provider) and follows the rules for `status`; the non-overridden
+/// names (or, for a status operation, sealed by the owner's current RDS)
+/// and follows the rules for `status`; the non-overridden
 /// entries form a chain. Returns, for each entry, the operation and the
 /// registry document it sets.
 pub fn audit_log(owner: &str, log: &[LogEntry], trust: &TrustStore) -> Result<Vec<(Operation, Option<RegistryDocument>, bool)>> {
     let mut out: Vec<(Operation, Option<RegistryDocument>, bool)> = Vec::new();
     let mut last_live: Option<Vec<u8>> = None;
-    // For each entry, the EBW provider that sealed the latest create or
-    // update operation on its chain (§3.1).
-    let mut providers: Vec<String> = Vec::new();
+    // For each entry, the RDS that sealed the latest create or update
+    // operation on its chain (§3.1).
+    let mut sealers: Vec<String> = Vec::new();
     for (i, e) in log.iter().enumerate() {
         let sub = Submission::parse(&e.submission).map_err(|err| anyhow!("entry {i}: {err:#}"))?;
         sub.verify(trust, e.received_at).map_err(|err| anyhow!("entry {i}: submission seal: {err:#}"))?;
-        let provider = sub.provider();
+        let mut current_rds = sub.sealer();
         let op = sub.op;
-        let mut current_provider = provider.clone();
         match &op.body {
             OpBody::Create(s) => {
                 if i != 0 {
@@ -548,10 +560,10 @@ pub fn audit_log(owner: &str, log: &[LogEntry], trust: &TrustStore) -> Result<Ve
                 let pstate = out[pos].1.as_ref().unwrap();
                 if let OpBody::Status { .. } = b {
                     let sealer = op.verify_seal(trust, e.received_at).map_err(|err| anyhow!("entry {i}: {err:#}"))?;
-                    if sealer != providers[pos] {
-                        bail!("entry {i}: status operation not sealed by the owner's current EBW provider");
+                    if sealer != sealers[pos] {
+                        bail!("entry {i}: status operation not sealed by the owner's current RDS");
                     }
-                    current_provider = providers[pos].clone();
+                    current_rds = sealers[pos].clone();
                 } else {
                     op.verify_with(pstate)?;
                 }
@@ -570,7 +582,7 @@ pub fn audit_log(owner: &str, log: &[LogEntry], trust: &TrustStore) -> Result<Ve
         }
         let st = op.body.document().clone();
         out.push((op, Some(st), e.overridden));
-        providers.push(current_provider);
+        sealers.push(current_rds);
     }
     if out.is_empty() {
         bail!("empty log");
@@ -585,4 +597,44 @@ pub fn state_at_head(audited: &[(Operation, Option<RegistryDocument>, bool)], he
         .find(|(o, _, _)| o.hash() == head)
         .and_then(|(_, s, _)| s.clone())
         .ok_or_else(|| anyhow!("head {} is not a state-setting operation in the log", hex::encode(head)))
+}
+
+/// An owner's request to read its own records at the EDD directly (§6.7),
+/// signed with one of its update keys.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OwnerReadBody {
+    #[serde(rename = "type")]
+    pub st_type: String,
+    pub owner: String,
+    /// The request path, e.g. `/ebw:.../log`.
+    pub path: String,
+    pub iat: u64,
+}
+
+/// How long an owner read token is accepted after `iat`, in seconds.
+pub const OWNER_READ_LIFETIME: u64 = 300;
+
+/// Sign an owner read token for `path` (§6.7).
+pub fn owner_read_token(owner: &str, path: &str, key: &PrivateKey, iat: u64) -> Vec<u8> {
+    let body = OwnerReadBody { st_type: "owner-read".into(), owner: owner.into(), path: path.into(), iat };
+    cose::sign1(key, &cbor::to_vec(&body).unwrap(), &ExtraHeaders::default(), false)
+}
+
+/// Parse an owner read token and check its shape, path and age as of `t`.
+/// The caller checks the signature against the owner's update keys.
+pub fn parse_owner_read(raw: &[u8], path: &str, t: u64) -> Result<(Sign1, OwnerReadBody)> {
+    let cose = Sign1::parse(raw)?;
+    let body: OwnerReadBody = cbor::from_slice(&cose.payload)?;
+    if body.st_type != "owner-read" {
+        bail!("not an owner read token");
+    }
+    check_digital_address(&body.owner)?;
+    if body.path != path {
+        bail!("token is for {}, not {path}", body.path);
+    }
+    if body.iat > t + 60 || t > body.iat + OWNER_READ_LIFETIME {
+        bail!("token is not current");
+    }
+    Ok((cose, body))
 }

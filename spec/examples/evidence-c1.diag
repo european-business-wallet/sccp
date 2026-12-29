@@ -9,11 +9,11 @@
     << {
       "v": 1,
       "mls": {
-        "group_context": h'00010001107dbd06d023712b32c0964dcc971212a100000000000000062008d2b19f9c704ab24142a9666df50ae30864a76faa5d9e34a8e285c29895be49205c8434696385e25c931f66fb6996136c4f6cee21e011f82e83b5fc633036c9d6405ef0ec404e1c6562773a7a6c6f65736b78657a6b6b367263776a617a656d75336b760a70757263686173696e671c6562773a623664666a677036356e67686d7037676c736e726276713408696e766f6963657300030902f0ec00040003f0eb',
+        "group_context": h'00010001107dbd06d023712b32c0964dcc971212a100000000000000062008d2b19f9c704ab24142a9666df50ae30864a76faa5d9e34a8e285c29895be49205c8434696385e25c931f66fb6996136c4f6cee21e011f82e83b5fc633036c9d6405ef0ec404e1c6562773a666b6d667067746d73323269746b356471337764706b636e0a70757263686173696e671c6562773a68656f746d7375336a76663261323768727573666b68377308696e766f6963657300030902f0ec00040003f0eb',
         "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
       },
       "prev": [
-        h'7032d112eb85fae4daaab0aeb583bad7cd772ece0b7e4d0c94bbc4b6f8de36e6'
+        h'236333f34d5e99edefded9a3593b6ee2f65ebf0975bc2b85123f1b6c0a9472a6'
       ],
       "event": "http://uri.etsi.org/19522/Event/NotificationForAcceptance",
       "heads": [
@@ -26,16 +26,16 @@
           {},
           << {
             "seq": 2,
-            "head": h'b72181b5594fee7bb5905a4b62caf7413b40572eb9d2b9ec0e30fd76b2cc62f4',
+            "head": h'930c05da2b6b36440528ee5fc28a31e82056f2b56e47dca772f0672671cb3ed0',
             "type": "head-statement",
-            "owner": "ebw:zloeskxezkk6rcwjazemu3kv",
+            "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn",
             "issued_at": 1792306810,
             "status_list": {
               "idx": 1,
               "uri": "https://edd.europa.eu/status-list"
             }
           } >>,
-          h'474ea81f52708e8d304f0c5b5f38ffb5bcb4266df1905183320bb2dfeba99fb9b3463ed8ab3ff7455c6d666a73d634185afe3741169c983b1d29721111a97f0c'
+          h'2236c57f334aad709a165f3af19d4666de5b9ef47e8b033389c12635dcaba372277abe70ea71e0a3a6e0f10556115bad2973c6ae172cfe2b10062fc081cb0b00'
         ] >>,
         << [
           << {
@@ -46,16 +46,16 @@
           {},
           << {
             "seq": 1,
-            "head": h'0f865499feeb4c763fe65c9b10d61c4e65f4a55308d8367d243934e2af6ab09d',
+            "head": h'391d364a9b4d4ba06be78d24551ff2bf78c8bddf56ac84e5e535472b0e63edc9',
             "type": "head-statement",
-            "owner": "ebw:b6dfjgp65nghmp7glsnrbvq4",
+            "owner": "ebw:heotmsu3jvf2a27hrusfkh7s",
             "issued_at": 1792306810,
             "status_list": {
               "idx": 2,
               "uri": "https://edd.europa.eu/status-list"
             }
           } >>,
-          h'46c43aa511d75dbf9956b8553d0226544669f9b978dee4a0c92203ffc76b3f3a7ee3eb7f36659b45443c6f37fd6784575eed1110e4a9c5a64af7b912da1d1709'
+          h'7d35685c68cc48b8324bcc3a8bceb74da4313523e293dc0426891930eaa8f44cb2959e40d9e2163c8f75f97d58fa86f6d7b6661152a8eb096ff88e1eed6df802'
         ] >>
       ],
       "issuer": {
@@ -68,11 +68,11 @@
       "message": {
         "to": {
           "role": "invoices",
-          "owner": "ebw:b6dfjgp65nghmp7glsnrbvq4"
+          "owner": "ebw:heotmsu3jvf2a27hrusfkh7s"
         },
         "from": {
           "role": "purchasing",
-          "owner": "ebw:zloeskxezkk6rcwjazemu3kv"
+          "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn"
         },
         "sent_at": 1792310460,
         "expires_at": 1793520060,
@@ -80,8 +80,9 @@
         "session_id": h'7dbd06d023712b32c0964dcc971212a1',
         "consignment": "consented",
         "envelope_hash": h'cb16e5b7d31b6774db03d912a33fd4a8c8231f65e09afd33470a73349810493e',
-        "plaintext_hash": h'9e3a688fe5b84c115221e6a146f31a4884c917f98eaa0baba25aa1a893956ec6'
+        "plaintext_hash": h'3d94d4bb53dcd66974cb55333e5fc57b1709bf235ed2128dbb380cdf4b3f640c'
       },
+      "protocol": "scc/1",
       "statuses": [
         << 18([
           << {
@@ -121,7 +122,7 @@
         }
       }
     } >>,
-    h'189f0d4fa72d4d049f1f2b56ac25111014250b104ada8dae32880b329b9807ea7314f869505a7c96844b5e7a7200c430e66c882f784609fcd93d0f1edcef8b08'
+    h'936d89be9b460a2a0f55314b85a58bdc4ca0495c7b039315f4c4b013d38dc87d8811c064cc6d4d0e2908996753cb1ea7cdcf34ec3375f5acd1ef2d621c1ed809'
   ] >>,
-  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3afb97c2233c508217925affc17f328fa69e288ee7279303b450d5ce008f19f5a3'
+  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a96374012c47cc54d82e301769fd14bc0e6b9910afa0bd179f09f84766288e8df'
 ]

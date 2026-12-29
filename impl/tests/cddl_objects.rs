@@ -13,8 +13,8 @@ use scc::types::{Address, Consignment, EndpointRef};
 use scc::util::{now, random_bytes};
 use serde_bytes::ByteBuf;
 
-const A: &str = "ebw:zloeskxezkk6rcwjazemu3kv";
-const B: &str = "ebw:b6dfjgp65nghmp7glsnrbvq4";
+const A: &str = "ebw:fkmfpgtms22itk5dq3wdpkcn";
+const B: &str = "ebw:heotmsu3jvf2a27hrusfkh7s";
 
 fn sealer(name: &str) -> Sealer {
     let key = PrivateKey::generate_ed25519();
@@ -187,6 +187,7 @@ fn produced_objects_match_cddl() {
     let es = EvidenceSealer { seal: sealer("rds"), tsa: sealer("tsa") };
     let body = MessageEvidence {
         v: 1,
+        protocol: scc::delivery::VERSION.into(),
         evidence_id: random_bytes(16),
         event: Event::E1.uri(),
         issuer: Issuer { rds: "https://rds.test/scc-rds".into(), name: "RDS".into(), policies: vec!["https://rds.test/policy".into()] },
@@ -211,10 +212,11 @@ fn produced_objects_match_cddl() {
         peer: Some("rds-a.test".into()),
         prev: Some(vec![ByteBuf::from(vec![9; 32])]),
         endpoint: Some(EndpointRef { owner: B.into(), subject: "Bx4nW8sYt2Qe".into() }),
-        handovers: Some(vec![Handover { subject: "Bx4nW8sYt2Qe".into(), transferred_at: t, acknowledged_at: Some(t), result: Some("match".into()) }]),
+        handovers: Some(vec![Handover { subject: "Bx4nW8sYt2Qe".into(), transferred_at: Some(t), acknowledged_at: Some(t), result: Some("match".into()) }]),
         decisions: Some(vec![ByteBuf::from(decision)]),
         reports: Some(vec![ByteBuf::from(report)]),
         eligible_holders: Some(2),
+        submission_statement: None,
     };
     let art = es.seal(&body, t).unwrap();
     validate("evidence-artefact", &art.raw).unwrap();
@@ -222,6 +224,7 @@ fn produced_objects_match_cddl() {
         .seal(
             &CommitFailureEvidence {
                 v: 1,
+                protocol: scc::delivery::VERSION.into(),
                 evidence_id: random_bytes(16),
                 event: COMMIT_FAILURE_EVENT.into(),
                 issuer: body.issuer.clone(),

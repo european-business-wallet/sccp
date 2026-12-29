@@ -8,7 +8,7 @@ in a library and four binaries.
 |---|---|
 | `scc-edd` | The European Digital Directory (01-discovery.md §6), plus demo PKI helpers |
 | `scc-rds` | A Registered Delivery Service (04-delivery.md): endpoint WebSocket API, federation API, status list hosting, evidence |
-| `scc-endpoint` | An endpoint (send, sync, export), and `owner` subcommands for the EBW owner's administration (register an EBW URL, issue credentials, publish status lists) |
+| `scc-endpoint` | An endpoint (send, sync, export), and `owner` subcommands for the EBW owner's administration (register a digital address, issue credentials, publish status lists) |
 | `scc-verifier` | Verifies a message's evidence against its plaintext (05-evidence.md §2.2, §3.7, §7) and prints OK / INCOMPLETE / FAIL with reasons |
 
 MLS is [mls-rs](https://crates.io/crates/mls-rs) 0.56 from crates.io,
@@ -40,20 +40,22 @@ and validate objects produced by the implementation against
 
 The script builds the binaries and, in `target/demo/`:
 
-1. creates the demo PKI (TLS CA, EDD, RDS and EBW provider seal
-   certificates, TSA certificates, trust store);
+1. creates the demo PKI (TLS CA, EDD and RDS seal certificates, TSA certificates, trust store);
 2. starts the EDD and two RDSes from different providers on localhost
    ports over TLS, and checks their metadata against
    `rds-metadata.schema.json` (if Python `jsonschema` is available);
-3. registers two owners with the EDD, each through its EBW provider,
-   which seals the submission (A served by RDS A, B by RDS B, with an
-   acceptance policy `quorum:2` for B's `invoices` role);
+3. registers two owners with the EDD, each through its RDS, which
+   seals the submission (A served by RDS A, B by RDS B, with an
+   acceptance policy `quorum:2` for B's `invoices` role). B registers a
+   second digital address with the same VAT number and the purpose
+   `legal`, and a lookup of that VAT number returns both;
 4. enrols two endpoints per owner: each endpoint makes a credential
    request, the owner issues a credential and publishes its status list,
    and the endpoint registers with its home RDS and publishes KeyPackages;
 5. sends messages in both directions within one session: A1 creates the
    session (KeyPackages from both RDSes, two-sided Commit acceptance,
-   Welcomes), then messages flow A→B, B→A, A→B with evidence
+   Welcomes; a1 states the capacity in which it sends, which the
+   evidence records), then messages flow A→B, B→A, A→B with evidence
    A.1 → B.1 → D.1 → E.1 and decryption reports;
 6. enrols a third B endpoint: the next send gets `-31100` (membership
    mismatch), the sender commits an Add, and resends in the new epoch;
@@ -72,24 +74,33 @@ The script builds the binaries and, in `target/demo/`:
     returns, it relays and the message is delivered. A second message
     sent while cut off, during which B enrols a new endpoint, ends with
     B.2 `membership-mismatch`; the sender sends it again, gets `-31100`,
-    commits an Add, and the message is delivered;
+    commits an Add, and the message is delivered. b4 asks for offers, so
+    from then on it checks each message's epoch authenticator before the
+    ciphertext is transferred to it;
 12. sends a message that the recipients falsely report as `invalid-epoch`
     (a demo switch): a group-state dispute. Then sends one that they take
-    but never report on, giving E.2 `not-acknowledged`;
-13. has B's EBW provider suspend B with a status operation: the next
-    message to B is rejected with A.2 (`-31109`, owner not active). The
-    provider then reinstates B, and the next message is delivered;
+    but never report on: once the report limit (3 seconds in the demo)
+    passes, E.2 `not-acknowledged` records that it was not delivered;
+13. has B's RDS suspend B with a status operation (`scc-rds
+    owner-status`): the next message to B is rejected with A.2 (`-31109`,
+    owner not active). The RDS then reinstates B, and the next message is delivered. B then audits its own
+    log directly at the EDD (`scc-endpoint owner audit`), without relying
+    on RDS B, and sees both status operations. It also lists, through b3,
+    every message RDS B handled for it and their evidence
+    (`scc-endpoint history`, `scc.evidence.list`);
 14. exports verification bundles (evidence package, session log, the
-    endpoint's private data with its retained MLS state, EBW URL logs) and
+    endpoint's private data with its retained MLS state, digital address logs) and
     runs `scc-verifier` against the plaintexts: every delivered message
-    verifies **OK**, the expired one **INCOMPLETE**; for the disputed
+    verifies **OK**, including message 2 exported after its sender b2 was
+    revoked (credentials are checked as of issuance), the expired one
+    **INCOMPLETE**; for the disputed
     message, the recipient's bundle verifies **OK** (its retained state
     decrypts the message, so its claim fails) and the sender's own
     bundle **INCOMPLETE** (mls-rs does not process a member's own
     message); the B.2 message's evidence verifies **OK**; for the
     group-state dispute, the recipient's bundle verifies **OK** (from its
     agreed anchor, the verifier replays the next Commit and decrypts the
-    message); the unreported message verifies **INCOMPLETE**;
+    message); the unreported message verifies **INCOMPLETE** (not delivered);
 15. validates every evidence artefact received by one endpoint with the
     `cddl` tool, if installed;
 16. negative cases: a tampered plaintext, a package with one flipped bit,
@@ -111,8 +122,7 @@ export SCC_TRUST=target/demo/pki/trust.json
 Owner and endpoint lifecycle:
 
 ```sh
-scc-endpoint owner provider-init --dir ebw --provider ebw-a.demo   # add its seal-cert.der to the trust store
-scc-endpoint owner init --dir own --edd https://localhost:18440 --provider ebw \
+scc-endpoint owner init --dir own --edd https://localhost:18440 --rds-dir target/demo/rds-a \
     --rds-url https://localhost:18441/scc-rds --policy invoices=any
 scc-endpoint init --dir ep1 --owner "$(scc-endpoint owner url --dir own)" \
     --rds https://localhost:18441/scc-rds --edd https://localhost:18440 --roles default,invoices
@@ -143,11 +153,11 @@ asks for), the received evidence artefacts, and the plaintext body.
 
 ## What is implemented
 
-- **Discovery (doc 1):** EBW URLs, operations and registry documents,
-  submissions sealed by the EBW provider, registration, updates with
-  recovery, status operations sealed by the EBW provider (`owner
-  provider-status`), head statements and the EDD status list, lookup by
-  identifier (vouched for by the EBW provider's seal), resolution, log
+- **Discovery (doc 1):** Digital addresses, operations and registry documents,
+  submissions sealed by the owner's RDS, registration, updates with
+  recovery, status operations sealed by the RDS (`scc-rds owner-status`),
+  head statements and the EDD status list, lookup by identifier (vouched
+  for by the RDS's seal), resolution, log
   auditing (`scc-edd`, `src/registry.rs`, `src/edd.rs`, `src/owner.rs`).
 - **Credentials (doc 2):** endpoint credentials (CWT), credential requests,
   status list tokens (OAuth Token Status List, CWT, ZLIB), the
@@ -176,10 +186,10 @@ asks for), the received evidence artefacts, and the plaintext body.
 - **Evidence (doc 5):** sealed and timestamped artefacts, all message
   events used by the flows above (A.1, A.2, B.1, B.2, B.3, C.1–C.6, D.1,
   E.1, E.2), hash chains with `prev`, embedded head statements, status
-  list tokens, endpoint credentials, decryption reports and consent
-  decisions, commit failure evidence, evidence packages, and the verifier,
-  including the message-key (§7.4) and group-state (§7.5) disputes with
-  presented MLS state.
+  list tokens, endpoint credentials, submission statements, decryption
+  reports and consent decisions, commit failure evidence, evidence
+  packages, and the verifier, including the message-key (§7.4) and
+  group-state (§7.5) disputes with presented MLS state.
 
 What is stubbed or simplified, and the problems found in the
 specification, are in [NOTES.md](NOTES.md).
@@ -189,7 +199,7 @@ specification, are in [NOTES.md](NOTES.md).
 | Path | Contents |
 |---|---|
 | `src/cbor.rs`, `src/cose.rs` | Deterministic CBOR, COSE_Sign1, COSE keys and thumbprints |
-| `src/registry.rs`, `src/edd.rs` | EBW URLs and the EDD |
+| `src/registry.rs`, `src/edd.rs` | Digital addresses and the EDD |
 | `src/credential.rs`, `src/owner.rs` | Credentials, status lists, owner administration |
 | `src/mls.rs` | The MLS profile on mls-rs |
 | `src/dispute.rs` | Retained MLS state: export and reload with mls-rs's public API, processing for disputes |

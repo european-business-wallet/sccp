@@ -8,7 +8,7 @@ info:
     CBOR bodies are described by CDDL rules in discovery.cddl. Each such
     body names its rule in `x-cddl`. Errors are Concise Problem Details
     (RFC 9290). Every operation except the EDD metadata requires mutual
-    TLS, as an EBW provider or an RDS (01-discovery.md §6).
+    TLS, as an RDS (01-discovery.md §6).
 servers:
   - url: https://edd.europa.eu
 tags:
@@ -17,12 +17,15 @@ tags:
   - name: lookup
   - name: update
 paths:
-  /{url}:
+  /{address}:
     parameters:
-      - $ref: "#/components/parameters/url"
+      - $ref: "#/components/parameters/address"
     get:
       tags: [resolution]
       operationId: resolve
+      security:
+        - mutualTLS: []
+        - ownerRead: []
       summary: Resolution (registry document and head statement)
       responses:
         "200":
@@ -41,7 +44,7 @@ paths:
     post:
       tags: [update]
       operationId: submitOperation
-      summary: Update (submit an update or status operation, sealed by the EBW provider)
+      summary: Update (submit an update or status operation, sealed by the RDS)
       requestBody:
         required: true
         content:
@@ -67,12 +70,15 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
-  /{url}/head:
+  /{address}/head:
     parameters:
-      - $ref: "#/components/parameters/url"
+      - $ref: "#/components/parameters/address"
     get:
       tags: [resolution]
       operationId: getHead
+      security:
+        - mutualTLS: []
+        - ownerRead: []
       summary: Current head statement
       responses:
         "200":
@@ -96,12 +102,15 @@ paths:
               schema:
                 type: string
                 format: binary
-  /{url}/log:
+  /{address}/log:
     parameters:
-      - $ref: "#/components/parameters/url"
+      - $ref: "#/components/parameters/address"
     get:
       tags: [auditing]
       operationId: getLog
+      security:
+        - mutualTLS: []
+        - ownerRead: []
       summary: Auditing (operation log)
       parameters:
         - name: after
@@ -126,7 +135,7 @@ paths:
     get:
       tags: [lookup]
       operationId: lookup
-      summary: Lookup (existing identifier to EBW URL)
+      summary: Lookup (existing identifier to digital addresses)
       parameters:
         - name: type
           in: path
@@ -142,7 +151,7 @@ paths:
             type: string
       responses:
         "200":
-          description: The head operation of the EBW URL to which the identifier is bound, in its submission, with its head statement.
+          description: For each digital address to which the identifier is bound, in order of registration, its head operation in its submission, with its head statement.
           content:
             application/cbor:
               schema:
@@ -155,7 +164,7 @@ paths:
     post:
       tags: [update]
       operationId: register
-      summary: Registration (create an EBW URL)
+      summary: Registration (create a digital address)
       requestBody:
         required: true
         content:
@@ -166,7 +175,7 @@ paths:
               x-cddl: registration-request
       responses:
         "201":
-          description: The EBW URL was created.
+          description: The digital address was created.
           content:
             application/cbor:
               schema:
@@ -200,13 +209,20 @@ components:
   securitySchemes:
     mutualTLS:
       type: mutualTLS
-      description: An EBW provider or an RDS, with its qualified certificate (01-discovery.md §6).
+      description: An RDS, with its qualified certificate (01-discovery.md §6).
+    ownerRead:
+      type: http
+      scheme: SCC-Owner
+      description: >-
+        An owner reading its own records, with an owner read token
+        (owner-read, base64url) signed by one of its update keys
+        (01-discovery.md §6.7). Only for resolution, head and auditing.
   parameters:
-    url:
-      name: url
+    address:
+      name: address
       in: path
       required: true
-      description: The whole EBW URL.
+      description: The whole digital address.
       schema:
         type: string
         pattern: "^ebw:[a-z2-7]{24}$"
@@ -217,7 +233,7 @@ components:
         type: string
   responses:
     NotFound:
-      description: No such EBW URL or identifier.
+      description: No such digital address or identifier.
       content:
         application/concise-problem-details+cbor:
           schema:
@@ -225,8 +241,8 @@ components:
     Problem:
       description: |
         The request failed. Problem types: malformed-operation (400),
-        unauthorized-key (403), unauthorized-provider (403), invalid-seal (403),
-        stale-prev (409), ended (410), identifier-in-use (409),
+        unauthorized-key (403), unauthorized-rds (403), invalid-seal (403),
+        stale-prev (409), ended (410),
         invalid-status-change (422).
       content:
         application/concise-problem-details+cbor:

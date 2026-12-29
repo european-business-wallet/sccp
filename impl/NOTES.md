@@ -58,13 +58,15 @@ These are stand-ins allowed by the brief. Each is marked in the code.
 | Specified | Implemented |
 |---|---|
 | Qualified RFC 3161 timestamp over each seal (05 §2.1) | A local TSA per RDS. The token is a COSE_Sign1 over `{type, hash_alg, imprint, gen_time, serial}`; the verifier checks the TSA certificate, the signature and that the imprint is SHA-256 of the seal (`src/tsa.rs`). |
-| QSealC for RDS, EDD and EBW provider seals (01 §3.6, §5.3, 05 §2.1) | Self-signed Ed25519 certificates made with `rcgen`, with "DEMO ONLY" in the subject. |
+| QSealC for RDS and EDD seals (01 §3.6, §5.3, 05 §2.1) | Self-signed Ed25519 certificates made with `rcgen`, with "DEMO ONLY" in the subject. |
 | EU Trusted Lists (05 §2.2 step 3, 04 §4.3) | A JSON trust store listing the trusted EDD, RDS and TSA certificates (`scc-edd pki-trust`). |
-| EDD access limited to EBW providers and RDSes, with mutual TLS (01 §6) | Not enforced: the EDD serves any client over server-authenticated TLS, and endpoints and the owner tool call it directly, standing in for reading through their EBW provider. |
-| Identification of the owner by its EBW provider (01 §4) | Stubbed: the provider seals whatever identifiers the owner's operations list. The EDD checks only that no identifier is bound to another EBW URL. |
-| EBW provider (01 §3.6) | The owner tool holds its provider's seal key (`owner provider-init`) and seals its own submissions. The EDD accepts any provider whose certificate is in the trust store. |
+| The channel's version policy (04 §3.1) | Distributed in the trust store as `versions: {required, forbidden}`; `scc-edd pki-trust` marks `scc/1` Required. Only `scc/1` exists, so selection always picks it. |
+| The report limit set by the channel (04 §7.3) | `scc-rds serve --report-limit` (default 600 s, the `scc/1` value); the demo uses 3 s so that silence ends a message quickly. |
+| EDD access limited to RDSes, with mutual TLS (01 §6) | Not enforced: the EDD serves any client over server-authenticated TLS, and endpoints and the owner tool call it directly, standing in for going through their RDS. An owner read token (01 §6.7), when a request carries one, is checked, and limits the request to the owner's own records (`scc-endpoint owner audit`). |
+| Identification of the owner by its RDS (01 §4) | Stubbed: the RDS seals whatever identifiers the owner's operations list. The EDD does not check them (an identifier may be bound to several digital addresses). |
+| Submission through the owner's RDS (01 §3.6) | The owner tool loads its RDS's seal key from the RDS's directory (`--rds-dir`) and seals its own submissions. The EDD accepts any RDS seal certificate in the trust store, and does not check that the RDS named in `rds` lists it in its metadata. |
 | Network partitions (03 §5, 04 §7.1) | Simulated with a demo switch (`scc-rds partition`): the RDS treats a peer as unreachable for its own outgoing federation calls. A real unreachable peer (connection error or unparseable response) is handled the same way. |
-| TLS 1.3 with mutual authentication between RDSes (04 §4.3) | Server-authenticated TLS with a demo CA (`SCC_TLS_CA`). The calling RDS gives its RDS URL in an `x-scc-rds` header, which is not authenticated. Each federation handler still checks that the caller is the home RDS of the EBW URL it acts for (04 §4.3 check 2), using the registry document. All servers use one `localhost` certificate, so RDSes differ only by port. |
+| TLS 1.3 with mutual authentication between RDSes (04 §4.3) | Server-authenticated TLS with a demo CA (`SCC_TLS_CA`). The calling RDS gives its RDS URL in an `x-scc-rds` header, which is not authenticated. Each federation handler still checks that the caller is the home RDS of the digital address it acts for (04 §4.3 check 2), using the registry document. All servers use one `localhost` certificate, so RDSes differ only by port. |
 
 ## Simplifications
 
@@ -81,7 +83,7 @@ These are stand-ins allowed by the brief. Each is marked in the code.
   keys may be Ed25519 or P-256 (P-256 is exercised for signed statements
   in the tests), but the CLI creates Ed25519 keys.
 - **Status lists** are hosted by the owner's home RDS at
-  `<origin of the RDS URL>/status/<EBW URL suffix>`. The owner uploads a new token with
+  `<origin of the RDS URL>/status/<digital address suffix>`. The owner uploads a new token with
   `POST`; the RDS accepts it because it is signed by the owner's
   credential key and is newer. Tokens carry `ttl` 60 s in the demo.
 - **The EDD status list** for head statements is served fresh on each
@@ -153,7 +155,7 @@ These are stand-ins allowed by the brief. Each is marked in the code.
     `tools/check.py`) against the schema files of `spec/schemas`.
   - The registry document "in force" for an endpoint statement is the
     one named by the head statement embedded in the same artefact,
-    taken from the EBW URL log in the bundle (audited as in 01 §6.4).
+    taken from the digital address log in the bundle (audited as in 01 §6.4).
   - §7.2 step 3 replays the session log with an mls-rs external client.
     During replay, credentials are checked against the registry
     documents named by the evidence, at each Commit's acceptance time,

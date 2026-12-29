@@ -1,4 +1,4 @@
-; SCC Discovery: EBW URL operations and EDD statements (01-discovery.md)
+; SCC Discovery: Digital address operations and EDD statements (01-discovery.md)
 
 ; ---- Operations (§3) ----
 
@@ -20,7 +20,7 @@ update-op = {
   registry-document,
 }
 
-status-op = {                                 ; sealed by the EBW provider (§3.1)
+status-op = {                                 ; sealed by the owner's RDS (§3.1)
   "type": "status",
   "prev": op-hash,
   registry-document,
@@ -31,9 +31,10 @@ registry-document = (
   "credential_keys": [1*5 COSE_Key],
   "rds": rds-url,
   "identifiers": [* identifier],
+  "purpose": tstr .size (1..64),               ; what the digital address is used for
   "acceptance_policies": acceptance-policies,
   "status": owner-status,
-  ? "successor": ebw-url,                     ; present if status is "merged"
+  ? "successor": digital-address,                     ; present if status is "merged"
   "signed_at": time,
 )
 
@@ -54,7 +55,7 @@ acceptance-policies = {
 acceptance-policy = "any" / "all" / quorum
 quorum = [ "quorum", uint .ge 1 ]
 
-; ---- Submission by the EBW provider (§3.6) ----
+; ---- Submission by the RDS (§3.6) ----
 
 submission = [cose-protected, cose-unprotected, payload: bstr .cbor submission-body, cose-signature]
 
@@ -70,7 +71,7 @@ head-statement = [cose-protected, cose-unprotected, payload: bstr .cbor head-sta
 
 head-statement-body = {
   "type": "head-statement",
-  "owner": ebw-url,
+  "owner": digital-address,
   "head": op-hash,
   "seq": uint,
   "status_list": {
@@ -88,13 +89,15 @@ registration-request = {
   "submission": bstr .cbor submission,        ; of a create operation
 }
 
-lookup-response = {
+lookup-response = [+ lookup-entry]            ; one per digital address, in order of registration
+
+lookup-entry = {
   "submission": bstr .cbor submission,        ; of the head operation
   "head": bstr .cbor head-statement,
 }
 
 registration-response = {
-  "owner": ebw-url,
+  "owner": digital-address,
   "head": bstr .cbor head-statement,
 }
 
@@ -109,4 +112,15 @@ log-entry = {
   "submission": bstr .cbor submission,
   "received_at": time,
   "overridden": bool,
+}
+
+; ---- Owner access (§6.7) ----
+
+owner-read = [cose-protected, cose-unprotected, payload: bstr .cbor owner-read-body, cose-signature]
+
+owner-read-body = {
+  "type": "owner-read",
+  "owner": digital-address,
+  "path": tstr,            ; the request path, e.g. "/ebw:.../log"
+  "iat": time,
 }

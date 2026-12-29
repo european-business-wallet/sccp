@@ -65,7 +65,7 @@ pub const CBOR: &str = "application/cbor";
 pub const PROBLEM: &str = "application/concise-problem-details+cbor";
 
 /// Decode an RFC 9290 problem body into a message.
-fn problem_text(body: &[u8]) -> String {
+pub fn problem_text(body: &[u8]) -> String {
     match crate::cbor::decode(body) {
         Ok(v) => {
             let m = v.as_map().cloned().unwrap_or_default();

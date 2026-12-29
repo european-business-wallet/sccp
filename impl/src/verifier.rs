@@ -2,7 +2,7 @@
 //! (05-evidence.md §2.2, §3.7, §7).
 //!
 //! Inputs are those of §7.1: the evidence package, the session log, the
-//! `MLSMessage`, the application data, retained MLS state, and the EBW URL logs.
+//! `MLSMessage`, the application data, retained MLS state, and the digital address logs.
 //! Retained state is loaded and used with mls-rs's public API only
 //! ([`crate::dispute`]).
 //! Each check yields OK, INCOMPLETE (an input is missing) or FAIL; the
@@ -82,9 +82,9 @@ pub struct Inputs {
     pub trust: TrustStore,
 }
 
-/// The registry document in force according to a head statement, from the EBW URL log.
+/// The registry document in force according to a head statement, from the digital address log.
 fn state_for_head(inputs: &Inputs, head: &HeadStatement) -> Result<RegistryDocument> {
-    let log = inputs.registry_logs.get(&head.body.owner).ok_or_else(|| anyhow!("no EBW URL log for {}", head.body.owner))?;
+    let log = inputs.registry_logs.get(&head.body.owner).ok_or_else(|| anyhow!("no digital address log for {}", head.body.owner))?;
     let audited = registry::audit_log(&head.body.owner, log, &inputs.trust)?;
     registry::state_at_head(&audited, &head.body.head)
 }
@@ -186,6 +186,7 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
     };
     // ---- Each artefact (§2.2) ----
     let mut items = Vec::new();
+    let mut statement: Option<Result<String>> = None;
     for (i, (seal, ts)) in pkg.items.iter().enumerate() {
         let art = Artefact::from_parts(seal, ts)?;
         let body = art.message().cloned().ok_or_else(|| anyhow!("item {i} is not message evidence"))?;
@@ -230,6 +231,12 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
                 problems.push(format!("status list token: {e:#}"));
             }
         }
+        // The evidence names the protocol version it was issued under, and
+        // this verifier must know it (05 §3.2). A version later marked
+        // Forbidden does not invalidate earlier evidence.
+        if !crate::delivery::SUPPORTED_VERSIONS.contains(&body.protocol.as_str()) {
+            problems.push(format!("unknown protocol version {}", body.protocol));
+        }
         items.push(Item { art, body, event });
         let item = items.last().unwrap();
         for raw in item.body.reports.iter().flatten() {
@@ -241,6 +248,28 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
                 }
                 Err(e) => problems.push(format!("decryption report: {e:#}")),
             }
+        }
+        if matches!(item.event, Event::A1 | Event::A2) {
+            // §7.2 step 5: the sender's submission statement.
+            let checked = item.body.check_submission_statement().and_then(|st| {
+                check_statement_credential(inputs, item, &st.credential, st.body.signed_at)?;
+                let mut d = format!("signed by {}/{} at {}; states the message and epoch authenticator in {}", st.body.owner, st.body.subject, fmt_time(st.body.signed_at), item.event.code());
+                // The capacity in which the sender acted (05 §3.8).
+                if let Some(c) = &st.body.capacity {
+                    d.push_str(&format!("; acting as {}", c.role));
+                    if let Some(m) = &c.mandate {
+                        d.push_str(&format!(" under {m}"));
+                    }
+                    if let Some(a) = &c.attestation {
+                        d.push_str(&format!(" (attestation of {} bytes, not checked)", a.len()));
+                    }
+                }
+                Ok(d)
+            });
+            if let Err(e) = &checked {
+                problems.push(format!("submission statement: {e:#}"));
+            }
+            statement = Some(checked);
         }
         for raw in item.body.decisions.iter().flatten() {
             match evidence::parse_statement::<ConsentDecision>(raw) {
@@ -294,6 +323,12 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
             None
         }
     };
+    // ---- §7.2 step 5: submission statement ----
+    match statement {
+        Some(Ok(d)) => r.add("§7.2", "sender's submission statement", Status::Ok, d),
+        Some(Err(e)) => r.add("§7.2", "sender's submission statement", Status::Fail, format!("{e:#}")),
+        None => r.add("§7.2", "sender's submission statement", Status::Fail, "no A.1 or A.2 in the package"),
+    }
     // ---- §7.2 step 3: GroupContexts from the session log ----
     let mut states = HashMap::new();
     for i in &items {
@@ -397,7 +432,7 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
                     let why = t.body.reason.as_ref().and_then(|x| x.scc.clone()).unwrap_or_default();
                     r.summary.push(format!("outcome: HANDOVER FAILED (E.2, {why})"));
                     if reports.is_empty() {
-                        r.add("§7.3", "recipient reports", Status::Incomplete, "E.2 without reports: decryptability cannot be shown (§8 Silence)");
+                        r.add("§7.3", "recipient reports", Status::Incomplete, "E.2 without reports: the recipient stayed silent, so the message was not delivered (§8 Silence)");
                     } else {
                         let agree = reports.iter().any(|rep| agrees(rep.body.result));
                         r.add("§7.3", "dispute type", Status::Ok, if agree { "decrypt-failed or mismatch: message-key dispute (§7.4)" } else { "invalid-epoch or join-failure: group-state dispute (§7.5)" });
@@ -459,7 +494,7 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
     if decrypted.is_some() && dispute {
         r.summary.push("the recipient's claim that it could not decrypt the message fails: the message decrypts under the presented MLS state".into());
     }
-    // ---- §7.2 step 5: plaintext ----
+    // ---- §7.2 step 6: plaintext ----
     let recovered = inputs.private.application_data.is_none() && decrypted.is_some();
     match inputs.private.application_data.as_ref().or(decrypted.as_ref()) {
         None => r.add("§7.2", "plaintext", Status::Incomplete, "no application data given"),

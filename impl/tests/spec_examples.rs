@@ -36,6 +36,7 @@ fn owner_a_state() -> (RegistryDocument, Vec<PrivateKey>, PrivateKey) {
         credential_keys: vec![cred.public()],
         rds: "https://rds.example-provider.eu/scc-rds".into(),
         identifiers: vec![Identifier { id_type: "vat".into(), value: "DE123456789".into() }],
+        purpose: "general".into(),
         acceptance_policies: pol,
         status: scc::types::OwnerStatus::Active,
         successor: None,
@@ -73,8 +74,7 @@ fn edd_trust() -> TrustStore {
     let head = Sign1::parse(&ex("head-statement.cbor")).unwrap();
     let rds_a = Artefact::parse(&ex("evidence-a1.cbor")).unwrap().cose.x5chain();
     let rds_b = Artefact::parse(&ex("evidence-b1.cbor")).unwrap().cose.x5chain();
-    let sub = Sign1::parse(&ex("submission.cbor")).unwrap();
-    TrustStore { edd: head.x5chain(), rds: vec![rds_a[0].clone(), rds_b[0].clone()], tsa: vec![], ebw: sub.x5chain() }
+    TrustStore { edd: head.x5chain(), rds: vec![rds_a[0].clone(), rds_b[0].clone()], tsa: vec![], ..Default::default() }
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn head_statement_and_lookup_verify() {
     let sl = StatusListToken::parse(&ex("edd-status-list.cbor")).unwrap();
     h.check_current(&sl, &trust, T0 + 10).unwrap();
     assert!(h.check_current(&sl, &trust, T0 + 2 * 86400).is_err(), "expired status list accepted");
-    // The status operation is sealed by A's EBW provider and changes only
+    // The status operation is sealed by A's RDS and changes only
     // the status of the update operation's registry document.
     let st_op = Operation::parse(&ex("status-op.cbor")).unwrap();
     st_op.verify_seal(&trust, T0).unwrap();
@@ -95,7 +95,8 @@ fn head_statement_and_lookup_verify() {
     // A lookup of A's VAT number (01-discovery.md §4).
     let lr: registry::LookupResponse = cbor::from_slice(&ex("lookup-response.cbor")).unwrap();
     let vat = scc::types::Identifier { id_type: "vat".into(), value: "DE123456789".into() };
-    assert_eq!(lr.check(&vat, &trust, T0).unwrap().0, manifest_owner("A"));
+    assert_eq!(lr.len(), 1);
+    assert_eq!(lr[0].check(&vat, &trust, T0).unwrap().0, manifest_owner("A"));
     let sr: registry::ResolutionResponse = cbor::from_slice(&ex("resolution-response.cbor")).unwrap();
     registry::ResolvedDocument::from_response(&manifest_owner("A"), &sr, &trust, T0 + 1).unwrap();
     let req: registry::RegistrationRequest = cbor::from_slice(&ex("registration-request.cbor")).unwrap();
@@ -177,6 +178,17 @@ fn evidence_package_chain_and_statements() {
         assert_eq!(again, a.cose.payload, "{name} does not round-trip");
     }
     evidence::parse_statement::<evidence::CommitFailureReport>(&ex("commit-failure-report.cbor")).unwrap();
+    // A.1 and A.2 embed the sender's submission statement (05-evidence.md
+    // §3.8), which states their message and epoch authenticator.
+    for name in ["evidence-a1.cbor", "evidence-a2.cbor"] {
+        let a = Artefact::parse(&ex(name)).unwrap();
+        a.message().unwrap().check_submission_statement().unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    }
+    // A statement for another message is refused.
+    let a1 = Artefact::parse(&ex("evidence-a1.cbor")).unwrap();
+    let mut m = a1.message().unwrap().clone();
+    m.submission_statement = Artefact::parse(&ex("evidence-a2.cbor")).unwrap().message().unwrap().submission_statement.clone();
+    assert!(m.check_submission_statement().is_err());
 }
 
 #[test]
@@ -186,4 +198,26 @@ fn invalid_examples_are_rejected() {
     assert!(Credential::parse(&ex("invalid/credential-no-status.cbor")).is_err());
     assert!(HeadStatement::parse(&ex("invalid/head-statement-bad-owner.cbor")).is_err());
     assert!(Artefact::parse(&ex("invalid/evidence-bad-event.cbor")).is_err());
+}
+
+#[test]
+fn rds_metadata_version_policy() {
+    use scc::certs::VersionPolicy;
+    use scc::delivery::RdsMetadata;
+    let raw = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/examples/json/rds-metadata.json")).unwrap();
+    let md: RdsMetadata = serde_json::from_slice(&raw).unwrap();
+    // The default policy requires scc/1, which the example supports
+    // (04-delivery.md §3.1).
+    let (v, eps) = md.select(&VersionPolicy::default()).unwrap();
+    assert_eq!(v, "scc/1");
+    assert_eq!(eps.federation, "https://rds.example-provider.eu/scc/1/federation");
+    // An RDS without a Required version, or with a Forbidden one, is refused.
+    let req2 = VersionPolicy { required: vec!["scc/1".into(), "scc/2".into()], forbidden: vec![] };
+    assert!(md.select(&req2).is_err());
+    let forb = VersionPolicy { required: vec!["scc/2".into()], forbidden: vec!["scc/1".into()] };
+    assert!(md.select(&forb).is_err());
+    // A version listed without endpoints is refused.
+    let mut md2 = md.clone();
+    md2.versions.push("scc/2".into());
+    assert!(md2.check_versions(&VersionPolicy::default()).is_err());
 }

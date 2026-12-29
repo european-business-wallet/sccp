@@ -6,7 +6,7 @@ Do not edit them by hand; edit the generator and run `make examples`.
 
 ## What is real and what is not
 
-- **Real:** signatures (Ed25519), COSE structures, key thumbprints, EBW URLs
+- **Real:** signatures (Ed25519), COSE structures, key thumbprints, digital addresses
   (derived from the create operations), plaintext and envelope hashes,
   and the TLS encoding of GroupContexts.
 - **Demo only:** all keys are derived from fixed labels. Certificates are
@@ -18,10 +18,10 @@ Do not edit them by hand; edit the generator and run `make examples`.
 
 The two EBW owners in the examples are:
 
-| Owner | EBW URL | RDS | Policies |
+| Owner | Digital address | RDS | Policies |
 |---|---|---|---|
-| A (sender) | `ebw:zloeskxezkk6rcwjazemu3kv` | `rds.example-provider.eu` | `default: any` |
-| B (recipient) | `ebw:b6dfjgp65nghmp7glsnrbvq4` | `rds.other-provider.eu` | `default: any`, `invoices: quorum 2` |
+| A (sender) | `ebw:fkmfpgtms22itk5dq3wdpkcn` | `rds.example-provider.eu` | `default: any` |
+| B (recipient) | `ebw:heotmsu3jvf2a27hrusfkh7s` | `rds.other-provider.eu` | `default: any`, `invoices: quorum 2` |
 
 Endpoint A/`Kq7vT2mXr9Lp` (role `purchasing`) sends an invoice in
 `consented` mode to B's `invoices` role. B's endpoints `Bx4nW8sYt2Qe` and
@@ -46,11 +46,11 @@ against.
 |---|---|---|
 | `create-op` | `operation` | Owner A's create operation |
 | `update-op` | `operation` | An update signed by A's second update key, adding an acceptance policy |
-| `submission` | `submission` | The update, sealed by A's EBW provider for submission to the EDD |
-| `status-op` | `operation` | A's EBW provider suspends A, sealing a status operation |
+| `submission` | `submission` | The update, sealed by A's RDS for submission to the EDD |
+| `status-op` | `operation` | A's RDS suspends A, sealing a status operation |
 | `head-statement` | `head-statement` | The EDD's head statement for A |
 | `edd-status-list` | `status-list-token` | The EDD's status list for head statements: entry 0 (A's create operation) replaced |
-| `lookup-response` | `lookup-response` | The EDD's answer to a lookup of A's VAT number: A's head operation, sealed by A's EBW provider, and its head statement |
+| `lookup-response` | `lookup-response` | The EDD's answer to a lookup of A's VAT number: A's head operation, sealed by A's RDS, and its head statement |
 | `registration-request`, `resolution-response`, `log` | EDD API bodies | |
 | `endpoint-credential`, `endpoint-credential-b` | `endpoint-credential` | Credentials for A/`Kq7vT2mXr9Lp` and B/`Bx4nW8sYt2Qe` |
 | `status-list-token` | `status-list-token` | Owner B's status list: entry 3 revoked, entry 5 suspended |
@@ -62,6 +62,6 @@ against.
 | `evidence-a2` | `evidence-artefact` | Rejection of the third message (`no-keypackage`) |
 | `evidence-commit-failure` | `evidence-artefact` | Commit failure evidence |
 | `evidence-package` | `evidence-artefact` | All of the invoice's evidence, sealed by RDS A |
-| `decryption-report`, `consent-decision`, `commit-failure-report` | signed endpoint statements | |
+| `submission-statement`, `decryption-report`, `consent-decision`, `commit-failure-report` | signed endpoint statements | |
 | `invalid/evidence-bad-event` | `evidence-artefact` | Uses D.3, which SCC does not use |
 | `invalid/credential-no-status` | `endpoint-credential` | A credential without a status pointer |

@@ -10,8 +10,10 @@
     "scc/1"
   ],
   "endpoints": {
-    "client": "wss://rds.example-provider.eu/scc",
-    "federation": "https://rds.example-provider.eu/scc/federation"
+    "scc/1": {
+      "client": "wss://rds.example-provider.eu/scc/1",
+      "federation": "https://rds.example-provider.eu/scc/1/federation"
+    }
   },
   "cipher_suites": [
     1,
@@ -25,6 +27,7 @@
   "max_ttl": 2592000,
   "session_idle_limit": 31536000,
   "max_clock_skew": 300,
+  "report_limit": 600,
   "expiry": true,
   "scheduled_delivery": false,
   "assurance": {

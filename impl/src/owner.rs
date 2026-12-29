@@ -1,5 +1,5 @@
-//! An EBW owner's administration: EBW URL registration through its EBW
-//! provider, endpoint credential issuance and status lists
+//! An EBW owner's administration: digital address registration through its RDS,
+//! endpoint credential issuance and status lists
 //! (01-discovery.md §3, §6.2; 02-credentials.md §2, §5).
 
 use crate::cose::PrivateKey;
@@ -22,24 +22,17 @@ pub struct IssuedCredential {
     pub holder: Option<String>,
 }
 
-/// An EBW provider, which submits its owners' operations to the EDD and
-/// seals each submission (01-discovery.md §3.6).
-pub struct EbwProvider {
-    pub provider: String,
+/// An owner's RDS in its dealings with the EDD: it submits the owner's
+/// operations and seals each submission (01-discovery.md §3.6).
+pub struct OwnerRds {
     pub sealer: Sealer,
 }
 
-impl EbwProvider {
-    /// Create a seal key and a self-signed demo certificate in `dir`.
-    pub fn init(dir: &Path, provider: &str) -> Result<Self> {
-        let sealer = crate::certs::init_sealer(dir, "seal", &format!("{provider} (DEMO ONLY)"), "EBW provider (demo)")?;
-        crate::util::write_file(dir.join("provider.txt"), provider)?;
-        Ok(EbwProvider { provider: provider.into(), sealer })
-    }
-
+impl OwnerRds {
+    /// Load the seal key of the RDS whose directory is `dir` (made with
+    /// `scc-rds init`).
     pub fn load(dir: &Path) -> Result<Self> {
-        let provider = std::fs::read_to_string(dir.join("provider.txt")).context("not an EBW provider directory")?;
-        Ok(EbwProvider { provider: provider.trim().into(), sealer: crate::certs::load_sealer(dir, "seal")? })
+        Ok(OwnerRds { sealer: crate::certs::load_sealer(dir, "seal").context("not an RDS directory")? })
     }
 
     /// Seal an operation for submission.
@@ -62,8 +55,8 @@ impl EbwProvider {
 pub struct OwnerConfig {
     pub owner: String,
     pub edd: String,
-    /// Directory of the EBW provider that submits this owner's operations.
-    pub provider: PathBuf,
+    /// Directory of the RDS that submits this owner's operations.
+    pub rds_dir: PathBuf,
     pub update_keys: Vec<PrivateKey>,
     pub credential_key: PrivateKey,
     pub rds: String,
@@ -86,14 +79,15 @@ impl Owner {
     }
 
     /// Generate keys, sign a create operation and register it with the
-    /// EDD through the EBW provider in `provider` (whose identification of
-    /// the owner is stubbed).
+    /// EDD through the RDS whose directory is `rds_dir` (its
+    /// identification of the owner is stubbed).
     pub async fn init(
         dir: &Path,
         edd: &EddClient,
-        provider: &Path,
+        rds_dir: &Path,
         rds: String,
         identifiers: Vec<Identifier>,
+        purpose: String,
         policies: BTreeMap<String, AcceptancePolicy>,
     ) -> Result<Self> {
         if dir.join("owner.json").exists() {
@@ -110,16 +104,17 @@ impl Owner {
             credential_keys: vec![credential_key.public()],
             rds: rds.clone(),
             identifiers,
+            purpose,
             acceptance_policies,
             signed_at: now(),
         };
         let op = Operation::sign(OpBody::Create(state), &update_keys[0]);
-        let sub = EbwProvider::load(provider)?.submit(&op);
+        let sub = OwnerRds::load(rds_dir)?.submit(&op);
         let r = edd.register(&sub).await?;
         let status_uri = crate::rds::Rds::status_uri(&rds, &r.owner);
         let o = Owner {
             dir: dir.into(),
-            cfg: OwnerConfig { owner: r.owner, edd: edd.base.clone(), provider: provider.into(), update_keys, credential_key, rds, status_uri, issued: vec![] },
+            cfg: OwnerConfig { owner: r.owner, edd: edd.base.clone(), rds_dir: rds_dir.into(), update_keys, credential_key, rds, status_uri, issued: vec![] },
         };
         o.save()?;
         Ok(o)

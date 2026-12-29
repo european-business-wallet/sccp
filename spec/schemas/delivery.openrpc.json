@@ -43,7 +43,7 @@
           "name": "owner",
           "required": true,
           "schema": {
-            "$ref": "#/components/schemas/EbwUrl"
+            "$ref": "#/components/schemas/DigitalAddress"
           }
         },
         {
@@ -107,6 +107,14 @@
           "description": "Encoded connect proof (CDDL connect-proof)",
           "schema": {
             "$ref": "#/components/schemas/B64"
+          }
+        },
+        {
+          "name": "epoch_check",
+          "required": false,
+          "description": "Ask for each message to be offered before transfer (scc.message.offer), to check the epoch authenticator first (§7.3.1). Default false.",
+          "schema": {
+            "type": "boolean"
           }
         }
       ],
@@ -636,7 +644,7 @@
         }
       ],
       "summary": "Submit (§7.1), relay (§7.2) or deliver (§7.3) an application message",
-      "description": "Endpoint to RDS: a request without seq or submission_evidence; the result carries A.1 evidence. RDS to RDS: a request with submission_evidence; the result carries B.1 evidence. RDS to endpoint: a notification with seq and no submission_evidence.",
+      "description": "Endpoint to RDS: a request with statement and without seq or submission_evidence; the result carries A.1 evidence. RDS to RDS: a request with submission_evidence; the result carries B.1 evidence. RDS to endpoint: a notification with seq and no submission_evidence.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -671,6 +679,14 @@
         {
           "name": "epoch_authenticator",
           "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/B64"
+          }
+        },
+        {
+          "name": "statement",
+          "required": false,
+          "description": "Endpoint to RDS only, and required there: the sender's submission statement (05-evidence.md §3.8, CDDL signed-submission-statement)",
           "schema": {
             "$ref": "#/components/schemas/B64"
           }
@@ -815,6 +831,46 @@
       ]
     },
     {
+      "name": "scc.message.take",
+      "tags": [
+        {
+          "name": "endpoint-to-rds"
+        }
+      ],
+      "summary": "Take a message that was offered, after checking its epoch authenticator (§7.3.1)",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "message_id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/MessageId"
+          }
+        }
+      ],
+      "result": {
+        "name": "taken",
+        "schema": {
+          "type": "object",
+          "required": [
+            "queued"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "queued": {
+              "type": "boolean",
+              "description": "Whether the message was queued for the endpoint (false if it has already ended)"
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotAuthorized"
+        }
+      ]
+    },
+    {
       "name": "scc.evidence.get",
       "tags": [
         {
@@ -853,6 +909,196 @@
         },
         {
           "$ref": "#/components/errors/EvidenceIncomplete"
+        }
+      ]
+    },
+    {
+      "name": "scc.evidence.list",
+      "tags": [
+        {
+          "name": "endpoint-to-rds"
+        }
+      ],
+      "summary": "List the owner's messages and their evidence, across all its endpoints (§7.7)",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "since",
+          "required": false,
+          "description": "Only messages with sent_at at or after this time",
+          "schema": {
+            "$ref": "#/components/schemas/Time"
+          }
+        },
+        {
+          "name": "until",
+          "required": false,
+          "description": "Only messages with sent_at before this time",
+          "schema": {
+            "$ref": "#/components/schemas/Time"
+          }
+        },
+        {
+          "name": "session_id",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/SessionId"
+          }
+        },
+        {
+          "name": "cursor",
+          "required": false,
+          "description": "The last message_id of the previous page",
+          "schema": {
+            "$ref": "#/components/schemas/MessageId"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100
+          }
+        }
+      ],
+      "result": {
+        "name": "messages",
+        "schema": {
+          "type": "object",
+          "required": [
+            "messages",
+            "more"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "message_id",
+                  "session_id",
+                  "from",
+                  "to",
+                  "sent_at",
+                  "direction",
+                  "events"
+                ],
+                "properties": {
+                  "message_id": {
+                    "$ref": "#/components/schemas/MessageId"
+                  },
+                  "session_id": {
+                    "$ref": "#/components/schemas/SessionId"
+                  },
+                  "from": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "to": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "sent_at": {
+                    "$ref": "#/components/schemas/Time"
+                  },
+                  "direction": {
+                    "enum": [
+                      "sent",
+                      "received"
+                    ]
+                  },
+                  "sender": {
+                    "$ref": "#/components/schemas/EndpointRef",
+                    "description": "The endpoint that sent it, for a sent message"
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Event"
+                    },
+                    "description": "Evidence the RDS holds, in arrival order"
+                  },
+                  "terminal": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                }
+              }
+            },
+            "more": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotAuthorized"
+        }
+      ]
+    },
+    {
+      "name": "scc.message.offer",
+      "tags": [
+        {
+          "name": "rds-to-endpoint"
+        }
+      ],
+      "summary": "Offer a message before transfer, with the sender's epoch authenticator (§7.3.1)",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "seq",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Seq"
+          }
+        },
+        {
+          "name": "session_id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SessionId"
+          }
+        },
+        {
+          "name": "meta",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        {
+          "name": "epoch",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "name": "envelope_hash",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Hash"
+          }
+        },
+        {
+          "name": "size",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "name": "epoch_authenticator",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/B64"
+          }
         }
       ]
     },
@@ -1356,7 +1602,7 @@
         "pattern": "^[A-Za-z0-9_-]{43}$",
         "description": "SHA-256, base64url"
       },
-      "EbwUrl": {
+      "DigitalAddress": {
         "type": "string",
         "pattern": "^ebw:[a-z2-7]{24}$"
       },
@@ -1377,7 +1623,7 @@
         "additionalProperties": false,
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/EbwUrl"
+            "$ref": "#/components/schemas/DigitalAddress"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -1393,7 +1639,7 @@
         "additionalProperties": false,
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/EbwUrl"
+            "$ref": "#/components/schemas/DigitalAddress"
           },
           "subject": {
             "$ref": "#/components/schemas/SubjectId"
@@ -1766,7 +2012,7 @@
           "type": "object",
           "properties": {
             "owner": {
-              "$ref": "#/components/schemas/EbwUrl"
+              "$ref": "#/components/schemas/DigitalAddress"
             },
             "status": {
               "type": "string"

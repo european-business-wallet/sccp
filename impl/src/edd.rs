@@ -4,8 +4,8 @@
 use crate::cbor;
 use crate::certs::TrustStore;
 use crate::credential::{StatusListToken, STATUS_INVALID, STATUS_VALID};
-use crate::registry::{
-    check_status_change, url_from_create, HeadStatement, HeadStatementBody, LogEntry, LookupResponse, OpBody,
+use crate::registry::{self, 
+    check_status_change, url_from_create, HeadStatement, HeadStatementBody, LogEntry, LookupEntry, LookupResponse, OpBody,
     RegistrationRequest, RegistrationResponse, ResolutionResponse, ResolvedDocument, Sealer, StatusListRef, Submission,
 };
 use crate::types::Identifier;
@@ -64,7 +64,7 @@ pub struct EddConfig {
 
 #[derive(Clone, Debug)]
 struct Entry {
-    /// The submission, sealed by the EBW provider (§3.6); `sub.op` is the
+    /// The submission, sealed by the owner's RDS (§3.6); `sub.op` is the
     /// operation.
     sub: Submission,
     received_at: u64,
@@ -76,8 +76,9 @@ struct Entry {
     head: Vec<u8>,
     /// Its entry in the status list.
     head_idx: usize,
-    /// The owner's current EBW provider after this operation (§3.1).
-    provider: String,
+    /// The owner's current RDS after this operation (§3.1): the subject
+    /// of its seal certificate.
+    rds: String,
 }
 
 #[derive(Clone, Debug)]
@@ -87,7 +88,7 @@ struct RegistryRecord {
 
 impl RegistryRecord {
     fn head(&self) -> &Entry {
-        self.entries.iter().rev().find(|e| !e.overridden).expect("an EBW URL has a create operation")
+        self.entries.iter().rev().find(|e| !e.overridden).expect("a digital address has a create operation")
     }
 
     fn seq(&self) -> u64 {
@@ -110,8 +111,8 @@ struct EddState {
 pub struct Edd {
     pub cfg: EddConfig,
     pub sealer: Sealer,
-    /// Trusted EBW provider seal certificates (stand-in for the EU
-    /// Trusted Lists).
+    /// Trusted RDS seal certificates (stand-in for the EU Trusted
+    /// Lists).
     pub trust: TrustStore,
     state: Mutex<EddState>,
 }
@@ -155,32 +156,21 @@ impl Edd {
         (head, idx)
     }
 
-    /// Check that no identifier in `ids` is bound to an EBW URL other than
-    /// `owner` (§4): listed in its current registry document, with a status
-    /// that is not final.
-    fn check_identifiers(&self, st: &EddState, owner: &str, ids: &[Identifier]) -> PResult<()> {
-        for id in ids {
-            if let Some(other) = Self::bound_to(st, id).filter(|o| o.as_str() != owner) {
-                return Err(Problem::new(
-                    409,
-                    "identifier-in-use",
-                    format!("{}:{} is bound to {other}", id.id_type, id.value),
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    /// The EBW URL to which an identifier is bound (§4).
-    fn bound_to(st: &EddState, id: &Identifier) -> Option<String> {
-        st.owners
+    /// The digital addresses to which an identifier is bound (§4), in order
+    /// of registration.
+    fn bound_to(st: &EddState, id: &Identifier) -> Vec<String> {
+        let mut v: Vec<(usize, String)> = st
+            .owners
             .iter()
-            .find(|(_, rec)| !rec.ended() && rec.head().sub.op.body.document().identifiers.contains(id))
-            .map(|(o, _)| o.clone())
+            .filter(|(_, rec)| !rec.ended() && rec.head().sub.op.body.document().identifiers.contains(id))
+            .map(|(o, rec)| (rec.entries[0].head_idx, o.clone())) // status list entries are issued in order
+            .collect();
+        v.sort();
+        v.into_iter().map(|(_, o)| o).collect()
     }
 
-    /// `POST /register` (§6.2). The EBW provider's seal vouches for the
-    /// identifiers (§4); the EDD checks that they are not bound elsewhere.
+    /// `POST /register` (§6.2). The RDS's seal vouches for the
+    /// identifiers (§4).
     pub fn register(&self, body: &[u8]) -> PResult<Vec<u8>> {
         let req: RegistrationRequest =
             cbor::from_slice(body).map_err(|e| Problem::new(400, "malformed-operation", e.to_string()))?;
@@ -196,7 +186,6 @@ impl Edd {
         if st.owners.contains_key(&owner) {
             return Err(Problem::new(409, "stale-prev", format!("{owner} is already registered")));
         }
-        self.check_identifiers(&st, &owner, &state.identifiers)?;
         let (head, head_idx) = self.issue_head(&mut st, &owner, op.hash(), 1);
         let rec = RegistryRecord {
             entries: vec![Entry {
@@ -206,7 +195,7 @@ impl Edd {
                 signer_index: idx,
                 head: head.clone(),
                 head_idx,
-                provider: sub.provider(),
+                rds: sub.sealer(),
             }],
         };
         st.owners.insert(owner.clone(), rec);
@@ -214,7 +203,7 @@ impl Edd {
         Ok(cbor::to_vec(&RegistrationResponse { owner, head: ByteBuf::from(head) }).unwrap())
     }
 
-    /// `POST /{url}` (§6.5): an update or status operation in a
+    /// `POST /{address}` (§6.5): an update or status operation in a
     /// submission, with the recovery rule of §3.4.
     pub fn update(&self, owner: &str, body: &[u8]) -> PResult<Vec<u8>> {
         let sub = self.submission(body)?;
@@ -232,19 +221,19 @@ impl Edd {
         let head = rec.head();
         let mut rec2 = rec.clone();
         let signer_index;
-        let mut provider = sub.provider();
+        let mut rds = sub.sealer();
         let pstate;
         if let OpBody::Status { .. } = &op.body {
-            // Sealed by the owner's current EBW provider (§3.1); never a
+            // Sealed by the owner's current RDS (§3.1); never a
             // recovery.
             if head.sub.op.hash() != prev {
                 return Err(Problem::new(409, "stale-prev", "a status operation must follow the head"));
             }
             let sealer = op.verify_seal(&self.trust, now()).map_err(|e| Problem::new(403, "invalid-seal", format!("{e:#}")))?;
-            if sealer != head.provider {
-                return Err(Problem::new(403, "unauthorized-provider", format!("{sealer} is not the owner's current EBW provider")));
+            if sealer != head.rds {
+                return Err(Problem::new(403, "unauthorized-rds", format!("{sealer} is not the owner's current RDS")));
             }
-            provider = head.provider.clone();
+            rds = head.rds.clone();
             pstate = head.sub.op.body.document().clone();
             signer_index = 0;
         } else if head.sub.op.hash() == prev {
@@ -273,17 +262,32 @@ impl Edd {
             signer_index = i;
         }
         check_status_change(Some(&pstate), &op.body).map_err(|e| Problem::new(422, "invalid-status-change", e.to_string()))?;
-        self.check_identifiers(&st, owner, &op.body.document().identifiers)?;
         // The replaced head statement is no longer current (§5.3).
         st.status_list[rec.head().head_idx] = STATUS_INVALID;
         let seq = rec2.seq() + 1;
         let (head, head_idx) = self.issue_head(&mut st, owner, op.hash(), seq);
-        rec2.entries.push(Entry { sub: sub.clone(), received_at: now(), overridden: false, signer_index, head: head.clone(), head_idx, provider });
+        rec2.entries.push(Entry { sub: sub.clone(), received_at: now(), overridden: false, signer_index, head: head.clone(), head_idx, rds });
         st.owners.insert(owner.into(), rec2);
         Ok(head)
     }
 
-    /// `GET /{url}` (§6.1): the head operation, which carries the registry
+    /// Check an owner's read token (§6.7) for `path`: it is signed by an
+    /// update key in any registry document in the owner's log, and names
+    /// the owner whose records `path` reads.
+    pub fn check_owner_read(&self, token: &[u8], owner: &str, path: &str) -> PResult<()> {
+        let deny = |d: String| Problem::new(403, "unauthorized-key", d);
+        let (cose, body) = registry::parse_owner_read(token, path, now()).map_err(|e| deny(format!("{e:#}")))?;
+        if body.owner != owner {
+            return Err(deny(format!("an owner may read only its own records, not {owner}")));
+        }
+        let st = self.state.lock().unwrap();
+        let rec = st.owners.get(owner).ok_or_else(|| Problem::not_found("digital address"))?;
+        let keys: Vec<_> = rec.entries.iter().flat_map(|e| e.sub.op.body.document().update_keys.clone()).collect();
+        cose.verify_kid(&keys).map_err(|e| deny(format!("{e:#}")))?;
+        Ok(())
+    }
+
+    /// `GET /{address}` (§6.1): the head operation, which carries the registry
     /// document, and a head statement.
     pub fn resolve(&self, owner: &str) -> PResult<Vec<u8>> {
         let st = self.state.lock().unwrap();
@@ -292,7 +296,7 @@ impl Edd {
         Ok(cbor::to_vec(&ResolutionResponse { operation: ByteBuf::from(head.sub.op.raw.clone()), head: ByteBuf::from(head.head.clone()) }).unwrap())
     }
 
-    /// `GET /{url}/head`.
+    /// `GET /{address}/head`.
     pub fn head(&self, owner: &str) -> PResult<Vec<u8>> {
         let st = self.state.lock().unwrap();
         let rec = st.owners.get(owner).ok_or_else(|| Problem::not_found(owner))?;
@@ -315,7 +319,7 @@ impl Edd {
         .raw
     }
 
-    /// `GET /{url}/log`.
+    /// `GET /{address}/log`.
     pub fn log(&self, owner: &str, after: Option<&str>) -> PResult<Vec<u8>> {
         let st = self.state.lock().unwrap();
         let rec = st.owners.get(owner).ok_or_else(|| Problem::not_found(owner))?;
@@ -336,9 +340,18 @@ impl Edd {
     pub fn lookup(&self, id_type: &str, value: &str) -> PResult<Vec<u8>> {
         let st = self.state.lock().unwrap();
         let id = Identifier { id_type: id_type.into(), value: value.into() };
-        let owner = Self::bound_to(&st, &id).ok_or_else(|| Problem::not_found("identifier"))?;
-        let head = st.owners[&owner].head();
-        Ok(cbor::to_vec(&LookupResponse { submission: ByteBuf::from(head.sub.raw.clone()), head: ByteBuf::from(head.head.clone()) }).unwrap())
+        let owners = Self::bound_to(&st, &id);
+        if owners.is_empty() {
+            return Err(Problem::not_found("identifier"));
+        }
+        let resp: LookupResponse = owners
+            .iter()
+            .map(|o| {
+                let head = st.owners[o].head();
+                LookupEntry { submission: ByteBuf::from(head.sub.raw.clone()), head: ByteBuf::from(head.head.clone()) }
+            })
+            .collect();
+        Ok(cbor::to_vec(&resp).unwrap())
     }
 
     /// `GET /.well-known/edd` (§6.6).
@@ -396,7 +409,7 @@ impl EddClient {
         Ok(h)
     }
 
-    /// Resolve and check an EBW URL's current registry document (§6.1,
+    /// Resolve and check a digital address's current registry document (§6.1,
     /// §5.2).
     pub async fn resolve(&self, owner: &str) -> Result<ResolvedDocument> {
         let body = crate::net::get_cbor(&self.http, &format!("{}/{}", self.base, owner))
@@ -421,23 +434,62 @@ impl EddClient {
             .ok_or_else(|| anyhow!("{owner} not found at the EDD"))
     }
 
-    /// Look up the EBW URL to which an identifier is bound, and check the
-    /// answer (§4): the EBW provider's seal, the identifier in the registry
-    /// document, and the head statement against the EDD status list.
-    pub async fn lookup(&self, id: &Identifier) -> Result<Option<String>> {
+    /// Look up the digital addresses to which an identifier is bound, and
+    /// check the answer (§4): the RDS's seal, the identifier in each
+    /// registry document, and each head statement against the EDD status
+    /// list. Returns each digital address with its purpose.
+    pub async fn lookup(&self, id: &Identifier) -> Result<Vec<(String, String)>> {
         let Some(body) = crate::net::get_cbor(
             &self.http,
             &format!("{}/lookup/{}/{}", self.base, id.id_type, crate::net::pct(&id.value)),
         )
         .await?
         else {
-            return Ok(None);
+            return Ok(vec![]);
         };
         let resp: LookupResponse = cbor::from_slice(&body)?;
         let t = now();
-        let (owner, _, head) = resp.check(id, &self.trust, t)?;
-        let raw = crate::net::get_bytes(&self.http, &head.body.status_list.uri).await?;
-        head.check_current(&crate::credential::StatusListToken::parse(&raw)?, &self.trust, t)?;
-        Ok(Some(owner))
+        let mut out = vec![];
+        for e in &resp {
+            let (owner, doc, head) = e.check(id, &self.trust, t)?;
+            let raw = crate::net::get_bytes(&self.http, &head.body.status_list.uri).await?;
+            head.check_current(&crate::credential::StatusListToken::parse(&raw)?, &self.trust, t)?;
+            out.push((owner, doc.purpose));
+        }
+        Ok(out)
+    }
+
+    /// Audit `owner`'s log directly at the EDD, without its RDS (§6.7),
+    /// authenticating with one of its update keys. Checks the log (§6.4)
+    /// and that the current head statement names its last live entry.
+    /// Returns the audited entries.
+    pub async fn owner_audit(&self, owner: &str, key: &crate::cose::PrivateKey) -> Result<Vec<(crate::registry::Operation, bool)>> {
+        let get = |path: String| {
+            let tok = crate::registry::owner_read_token(owner, &path, key, now());
+            let url = format!("{}{path}", self.base);
+            async move {
+                let r = self
+                    .http
+                    .get(&url)
+                    .header("authorization", format!("SCC-Owner {}", crate::util::b64u(&tok)))
+                    .send()
+                    .await?;
+                let status = r.status();
+                let body = r.bytes().await?.to_vec();
+                if !status.is_success() {
+                    anyhow::bail!("GET {url}: {status}: {}", crate::net::problem_text(&body));
+                }
+                anyhow::Ok(body)
+            }
+        };
+        let log: Vec<LogEntry> = cbor::from_slice(&get(format!("/{owner}/log")).await?)?;
+        let audited = crate::registry::audit_log(owner, &log, &self.trust)?;
+        let head = HeadStatement::parse(&get(format!("/{owner}/head")).await?)?;
+        head.verify(&self.trust, now())?;
+        let last = audited.iter().rev().find(|(_, _, overridden)| !overridden).ok_or_else(|| anyhow!("no live entry"))?;
+        if head.body.head != last.0.hash() {
+            anyhow::bail!("head statement does not name the last live entry of the log");
+        }
+        Ok(audited.into_iter().map(|(op, _, o)| (op, o)).collect())
     }
 }

@@ -14,6 +14,7 @@
     "max_ttl",
     "session_idle_limit",
     "max_clock_skew",
+    "report_limit",
     "expiry",
     "scheduled_delivery",
     "assurance",
@@ -48,23 +49,30 @@
       "minItems": 1,
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Supported protocol versions, most preferred first (04-delivery.md \u00a73.1).",
+      "uniqueItems": true
     },
     "endpoints": {
       "type": "object",
-      "required": [
-        "client",
-        "federation"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "client": {
-          "type": "string",
-          "pattern": "^wss://"
-        },
-        "federation": {
-          "type": "string",
-          "pattern": "^https://"
+      "description": "Endpoints for each protocol version in versions (04-delivery.md \u00a73.1).",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "client",
+          "federation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "type": "string",
+            "pattern": "^wss://"
+          },
+          "federation": {
+            "type": "string",
+            "pattern": "^https://"
+          }
         }
       }
     },
@@ -105,6 +113,11 @@
     "max_clock_skew": {
       "type": "integer",
       "minimum": 0
+    },
+    "report_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Seconds after the first transfer by which a decryption report must arrive (04-delivery.md \u00a77.3). Set by the channel's policy: 600 for scc/1."
     },
     "expiry": {
       "const": true

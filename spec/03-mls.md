@@ -101,7 +101,7 @@ if:
 The session is **correctly formed** at `t` if:
 
 1. the set of leaf identities (`iss`, `sub`) equals the set of required
-   members, identified by (EBW URL, subject ID); and
+   members, identified by (digital address, subject ID); and
 2. every leaf's credential is valid at `t` and lists the role of the
    leaf's side.
 
@@ -194,7 +194,7 @@ to fix the session:
   "code": -31100,
   "message": "Membership mismatch",
   "data": {
-    "add": [{"owner": "ebw:b6dfjgp65nghmp7glsnrbvq4", "subject": "Mf8kD1yGn7Ta"}],
+    "add": [{"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "subject": "Mf8kD1yGn7Ta"}],
     "remove": [3]
   }
 }

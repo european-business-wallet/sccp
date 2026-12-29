@@ -384,7 +384,7 @@ def check_evidence_chain():
 
 
 def check_example_urls(manifest):
-    section("11. EBW URLs in the documents match the generated examples")
+    section("11. Digital addresses in the documents match the generated examples")
     owners = set(manifest["owners"].values())
     for doc in sorted(os.listdir(SPEC)) + [os.path.join("examples", "README.md")]:
         if not doc.endswith(".md"):

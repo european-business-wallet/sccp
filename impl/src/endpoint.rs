@@ -16,7 +16,7 @@
 use crate::cose::PrivateKey;
 use crate::credential::{ConnectProofBody, Credential, CredentialRequestBody};
 use crate::delivery::*;
-use crate::evidence::{self, AgreedEpoch, Artefact, ConsentDecision, Decision, DecryptionReport, ReportResult};
+use crate::evidence::{self, AgreedEpoch, Artefact, ConsentDecision, Decision, DecryptionReport, MessageRef, ReportResult, SubmissionStatement};
 use crate::dispute::{RetainedKeyPackage, RetainedState};
 use crate::mls::{self, AppMessage, SccIdentityProvider};
 use crate::resolve::Resolver;
@@ -64,6 +64,10 @@ pub struct EndpointConfig {
     /// send no report (`silent`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub false_report: Option<String>,
+    /// Ask the RDS to offer each message before transfer, so that the
+    /// epoch authenticator is checked first (doc 4 §7.3.1).
+    #[serde(default)]
+    pub epoch_check: bool,
 }
 
 fn default_consent() -> String {
@@ -183,7 +187,7 @@ impl Endpoint {
         if dir.join("endpoint.json").exists() {
             bail!("{} already holds an endpoint", dir.display());
         }
-        crate::types::check_ebw_url(owner)?;
+        crate::types::check_digital_address(owner)?;
         let key = PrivateKey::generate_ed25519();
         let (sk, pk) = mls::generate_signature_key()?;
         let cfg = EndpointConfig {
@@ -199,6 +203,7 @@ impl Endpoint {
             last_seq: 0,
             consent: default_consent(),
             false_report: None,
+            epoch_check: false,
         };
         write_json(dir.join("endpoint.json"), &cfg)?;
         let req = CredentialRequestBody {
@@ -376,10 +381,11 @@ impl Endpoint {
             .json()
             .await
             .context("RDS metadata")?;
-        let ws = WsClient::connect(&md.endpoints.client).await?;
+        let (version, eps) = md.select(&self.trust.versions)?;
+        let ws = WsClient::connect(&eps.client).await?;
         let me = self.me()?;
         let r: ConnectResult = rpc::params(
-            ws.call("scc.connect", to_value(&ConnectParams { versions: vec![VERSION.into()], owner: me.owner.clone(), subject: me.subject.clone() }))
+            ws.call("scc.connect", to_value(&ConnectParams { versions: vec![version], owner: me.owner.clone(), subject: me.subject.clone() }))
                 .await
                 .map_err(rpc_err)?,
         )
@@ -393,7 +399,7 @@ impl Endpoint {
             signed_at: now(),
         }
         .sign(&self.cfg.endpoint_key);
-        ws.call("scc.authenticate", to_value(&AuthenticateParams { credential: self.credential()?.raw, signature: proof }))
+        ws.call("scc.authenticate", to_value(&AuthenticateParams { credential: self.credential()?.raw, signature: proof, epoch_check: self.cfg.epoch_check.then_some(true) }))
             .await
             .map_err(rpc_err)?;
         Ok(Conn { ws, rds: self.cfg.rds_url.clone() })
@@ -430,11 +436,15 @@ impl Endpoint {
                     c.ws.call("wmp.message.fetch", to_value(&FetchParams { after: self.cfg.last_seq, limit: Some(50) })).await.map_err(rpc_err)?,
                 )
                 .map_err(rpc_err)?;
+                // A taken offer queues the message itself (doc 4 §7.3.1):
+                // fetch again to get it.
+                let mut offered = false;
                 for item in &r.items {
                     let seq = item.params.get("seq").and_then(|s| s.as_u64()).unwrap_or(0);
                     if seq <= self.cfg.last_seq {
                         continue;
                     }
+                    offered |= item.method == "scc.message.offer";
                     match self.process(c, seq, &item.method, item.params.clone()).await {
                         Ok(Some(l)) => log.push(l),
                         Ok(None) => {}
@@ -443,7 +453,7 @@ impl Endpoint {
                     self.cfg.last_seq = seq;
                     self.save()?;
                 }
-                if !r.more {
+                if !r.more && !offered {
                     break;
                 }
             }
@@ -486,6 +496,12 @@ impl Endpoint {
                 art.verify_seal(&self.trust).context("evidence seal")?;
                 let code = self.store_evidence(&mid, &p.evidence)?;
                 Ok(Some(format!("evidence {code} for message {}", b64u(&mid))))
+            }
+            "scc.message.offer" => {
+                let p: OfferParams = serde_json::from_value(p)?;
+                // Confirming an offer is not a transfer (doc 4 §7.3.1).
+                self.ack(c, seq).await?;
+                self.on_offer(c, p).await.map(Some)
             }
             "scc.consent.request" => {
                 let p: ConsentRequestParams = serde_json::from_value(p)?;
@@ -648,9 +664,6 @@ impl Endpoint {
             (r, _) => r,
         };
         let app = app_data.as_deref().and_then(|d| AppMessage::decode(d).ok());
-        if let (Some(a), Some(_)) = (&app, &app_data) {
-            write_file(self.msg_dir(&mid).join("body"), &a.body)?;
-        }
         let mut rec = MessageRecord {
             message_id: mid.clone(),
             session_id: p.session_id.clone(),
@@ -666,21 +679,65 @@ impl Endpoint {
             private: PrivateData { application_data: app_data.clone(), mls_message: Some(p.message.clone()), ..Default::default() },
             events: vec![],
         };
+        let present = |app: &Option<AppMessage>| -> Result<()> {
+            if let Some(a) = app {
+                write_file(self.msg_dir(&mid).join("body"), &a.body)?;
+            }
+            Ok(())
+        };
         if !recipient {
+            // A copy for the sender's side: no report is due.
+            present(&app)?;
             self.save_record(&rec)?;
             return Ok(format!("copy of message {} sent from this side ({})", b64u(&mid), result.as_str()));
         }
         if false_report == Some("silent") {
+            // A dishonest recipient reads the message and stays silent.
+            present(&app)?;
             self.save_record(&rec)?;
             return Ok(format!("took message {} from {} and sent no report (demo switch)", b64u(&mid), p.meta.from));
         }
         // Decryption report (doc 5 §4), sent at once (doc 4 §7.5).
+        let fake_epoch = false_report == Some("invalid-epoch");
+        let r = self.send_report(c, &mut rec, sha256(&p.message), result, &mine, app_data.as_deref(), fake_epoch).await?;
+        // Only now, with the report sent, is the plaintext presented (doc 4
+        // §7.5): here, written out as the message body.
+        present(&app)?;
+        let mut line = format!(
+            "received message {} from {}: {} ({})",
+            b64u(&mid),
+            p.meta.from,
+            app.as_ref().map(|a| String::from_utf8_lossy(&a.body).chars().take(60).collect::<String>()).unwrap_or_default(),
+            result.as_str()
+        );
+        if let Some(ev) = r.evidence {
+            let code = self.store_evidence(&mid, &ev)?;
+            line.push_str(&format!("; evidence {code}"));
+        }
+        Ok(line)
+    }
+
+    /// Sign and send a decryption report (doc 5 §4) for `rec`, and keep
+    /// what retention requires (doc 5 §8).
+    #[allow(clippy::too_many_arguments)]
+    async fn send_report(
+        &self,
+        c: &Conn,
+        rec: &mut MessageRecord,
+        envelope_hash: Vec<u8>,
+        result: ReportResult,
+        mine: &Option<RetainedState>,
+        app_data: Option<&[u8]>,
+        fake_epoch: bool,
+    ) -> Result<MessageAckResult> {
+        let me = self.me()?;
+        let cred = self.credential()?;
         let mut body = DecryptionReport {
             st_type: "decryption-report".into(),
-            message_id: mid.clone(),
-            session_id: p.session_id.clone(),
-            epoch,
-            envelope_hash: sha256(&p.message),
+            message_id: rec.message_id.clone(),
+            session_id: rec.session_id.clone(),
+            epoch: rec.epoch,
+            envelope_hash,
             result,
             plaintext_hash: None,
             epoch_authenticator: None,
@@ -693,16 +750,16 @@ impl Endpoint {
             ReportResult::Mismatch => {
                 // Commits the endpoint to what it decrypted, under a fresh salt.
                 let salt = random_bytes(16);
-                let data = app_data.as_deref().unwrap_or_default();
+                let data = app_data.unwrap_or_default();
                 body.plaintext_hash = Some(ByteBuf::from(sha256(&[&salt[..], data].concat())));
                 rec.private.report_salt = Some(salt);
             }
             ReportResult::InvalidEpoch => match &mine {
-                Some(_) if false_report == Some("invalid-epoch") => body.epoch_authenticator = Some(ByteBuf::from(random_bytes(32))),
+                Some(_) if fake_epoch => body.epoch_authenticator = Some(ByteBuf::from(random_bytes(32))),
                 Some(m) => body.epoch_authenticator = Some(ByteBuf::from(m.epoch_authenticator.clone())),
                 None => {
                     // It does not hold the message's epoch.
-                    if let Some(l) = self.last_retained_state(&p.session_id) {
+                    if let Some(l) = self.last_retained_state(&rec.session_id) {
                         body.held_epoch = Some(l.epoch);
                         body.epoch_authenticator = Some(ByteBuf::from(l.epoch_authenticator));
                     }
@@ -719,7 +776,7 @@ impl Endpoint {
             ReportResult::Match => {}
             ReportResult::DecryptFailed | ReportResult::Mismatch => rec.private.state = mine.clone(),
             ReportResult::InvalidEpoch | ReportResult::JoinFailure => {
-                rec.private.state = self.anchor_state(&p.session_id, epoch);
+                rec.private.state = self.anchor_state(&rec.session_id, rec.epoch);
                 if rec.private.state.is_none() {
                     rec.private.key_packages = self.retained_key_packages();
                 }
@@ -727,19 +784,67 @@ impl Endpoint {
         }
         rec.result = Some(result);
         rec.report = Some(raw.clone());
-        self.save_record(&rec)?;
+        self.save_record(rec)?;
         let status = if result == ReportResult::Match { AckStatus::Processed } else { AckStatus::Failed };
         let r: MessageAckResult = rpc::params(
-            c.ws.call("wmp.message.ack", to_value(&MessageAckParams { message_id: mid.clone(), status, report: Some(raw), decision: None })).await.map_err(rpc_err)?,
+            c.ws.call("wmp.message.ack", to_value(&MessageAckParams { message_id: rec.message_id.clone(), status, report: Some(raw), decision: None })).await.map_err(rpc_err)?,
         )
         .map_err(rpc_err)?;
-        let mut line = format!(
-            "received message {} from {}: {} ({})",
-            b64u(&mid),
-            p.meta.from,
-            app.as_ref().map(|a| String::from_utf8_lossy(&a.body).chars().take(60).collect::<String>()).unwrap_or_default(),
-            result.as_str()
-        );
+        Ok(r)
+    }
+
+    /// `scc.message.offer` (doc 4 §7.3.1): compare the sender's epoch
+    /// authenticator with this endpoint's before the ciphertext is
+    /// transferred. Take the message if they agree; otherwise report at
+    /// once, without the ciphertext.
+    async fn on_offer(&self, c: &Conn, p: OfferParams) -> Result<String> {
+        let me = self.me()?;
+        let cred = self.credential()?;
+        let mid = p.meta.message_id.clone();
+        if !(p.meta.to.owner == me.owner && cred.claims.roles.contains(&p.meta.to.role)) {
+            return Ok(format!("ignored offer of message {}: not a recipient", b64u(&mid)));
+        }
+        let false_report = self.cfg.false_report.as_deref();
+        if false_report == Some("silent") {
+            return Ok(format!("ignored offer of message {} (demo switch)", b64u(&mid)));
+        }
+        self.catch_up(c, &p.session_id, p.epoch).await.ok();
+        let mine = self.retained_state(&p.session_id, p.epoch);
+        let has_group = self.client()?.load_group(&p.session_id).is_ok();
+        let fake_epoch = false_report == Some("invalid-epoch");
+        let result = if !has_group {
+            ReportResult::JoinFailure
+        } else if fake_epoch || mine.as_ref().map(|m| m.epoch_authenticator != p.epoch_authenticator).unwrap_or(true) {
+            ReportResult::InvalidEpoch
+        } else {
+            let r: crate::delivery::TakeResult = rpc::params(
+                c.ws.call("scc.message.take", to_value(&MessageIdParams { message_id: mid.clone() })).await.map_err(rpc_err)?,
+            )
+            .map_err(rpc_err)?;
+            return Ok(format!(
+                "offer of message {} from {}: epoch authenticator agrees; {}",
+                b64u(&mid),
+                p.meta.from,
+                if r.queued { "taking it" } else { "but it has ended" }
+            ));
+        };
+        let mut rec = MessageRecord {
+            message_id: mid.clone(),
+            session_id: p.session_id.clone(),
+            direction: Direction::Received,
+            meta: p.meta.clone(),
+            epoch: p.epoch,
+            plaintext_hash: vec![],
+            sender_epoch_authenticator: p.epoch_authenticator.clone(),
+            result: None,
+            report: None,
+            content_type: None,
+            subject: None,
+            private: PrivateData::default(),
+            events: vec![],
+        };
+        let r = self.send_report(c, &mut rec, p.envelope_hash.clone(), result, &mine, None, fake_epoch).await?;
+        let mut line = format!("offer of message {} from {}: reported {} before transfer", b64u(&mid), p.meta.from, result.as_str());
         if let Some(ev) = r.evidence {
             let code = self.store_evidence(&mid, &ev)?;
             line.push_str(&format!("; evidence {code}"));
@@ -890,7 +995,7 @@ impl Endpoint {
     /// Send a message. Returns the message ID and the submission evidence
     /// (A.1, or A.2 if rejected with evidence).
     #[allow(clippy::too_many_arguments)]
-    pub async fn send(&mut self, c: &mut Conn, from_role: &str, to: &Address, body: Vec<u8>, content_type: &str, subject: Option<String>, consignment: Consignment, ttl: u64) -> Result<(Vec<u8>, String)> {
+    pub async fn send(&mut self, c: &mut Conn, from_role: &str, to: &Address, body: Vec<u8>, content_type: &str, subject: Option<String>, consignment: Consignment, ttl: u64, capacity: Option<evidence::Capacity>) -> Result<(Vec<u8>, String)> {
         self.sync(c, 0).await?;
         let me = self.me()?;
         let from = Address::new(&me.owner, from_role);
@@ -938,12 +1043,36 @@ impl Endpoint {
             };
             let ct = g.encrypt_application_message(&data, vec![])?.to_bytes()?;
             g.write_to_storage()?;
+            // The submission statement (doc 5 §3.8): the sender signs what
+            // the evidence will say about the message.
+            let statement = SubmissionStatement {
+                st_type: "submission-statement".into(),
+                message: MessageRef {
+                    message_id: meta.message_id.clone(),
+                    session_id: s.session_id.clone(),
+                    from: meta.from.clone(),
+                    to: meta.to.clone(),
+                    sent_at: meta.sent_at,
+                    expires_at: meta.expires_at,
+                    consignment,
+                    plaintext_hash: sha256(&data),
+                    envelope_hash: sha256(&ct),
+                },
+                epoch: g.current_epoch(),
+                epoch_authenticator: ByteBuf::from(es.epoch_authenticator.clone()),
+                owner: me.owner.clone(),
+                subject: me.subject.clone(),
+                capacity: capacity.clone(),
+                signed_at: now(),
+            };
+            let statement = evidence::sign_statement(&self.cfg.endpoint_key, &self.credential()?.raw, &statement)?;
             let params = DeliverParams {
                 session_id: s.session_id.clone(),
                 message: ct.clone(),
                 meta: meta.clone(),
                 plaintext_hash: sha256(&data),
                 epoch_authenticator: es.epoch_authenticator.clone(),
+                statement: Some(statement),
                 submission_evidence: None,
                 relayed_at: None,
                 seq: None,
@@ -1026,7 +1155,7 @@ impl Endpoint {
     }
 
     /// Write a verification bundle for a message: the evidence package,
-    /// the session log, this endpoint's private data, and the EBW URL logs.
+    /// the session log, this endpoint's private data, and the digital address logs.
     pub async fn export(&self, c: &Conn, mid: &[u8], out: &Path) -> Result<()> {
         let rec = self.record(mid)?;
         let pkg = self.evidence_package(c, mid).await?;
@@ -1047,5 +1176,24 @@ impl Endpoint {
             write_file(out.join(Bundle::REGISTRY_LOGS).join(format!("{owner}.cbor")), raw)?;
         }
         Ok(())
+    }
+}
+
+impl Endpoint {
+    /// The owner's messages and their evidence, across all its endpoints,
+    /// from the home RDS (doc 4 §7.7), page by page.
+    pub async fn evidence_list(&self, c: &Conn, since: Option<u64>) -> Result<Vec<crate::delivery::EvidenceListEntry>> {
+        let mut out = Vec::new();
+        let mut cursor = None;
+        loop {
+            let p = crate::delivery::EvidenceListParams { since, cursor: cursor.clone(), limit: Some(100), ..Default::default() };
+            let r: crate::delivery::EvidenceListResult =
+                rpc::params(c.ws.call("scc.evidence.list", to_value(&p)).await.map_err(rpc_err)?).map_err(rpc_err)?;
+            cursor = r.messages.last().map(|m| m.message_id.clone());
+            out.extend(r.messages);
+            if !r.more || cursor.is_none() {
+                return Ok(out);
+            }
+        }
     }
 }

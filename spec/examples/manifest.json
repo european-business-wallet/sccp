@@ -1,8 +1,8 @@
 {
   "generated_by": "tools/gen_examples.py",
   "owners": {
-    "A": "ebw:zloeskxezkk6rcwjazemu3kv",
-    "B": "ebw:b6dfjgp65nghmp7glsnrbvq4"
+    "A": "ebw:fkmfpgtms22itk5dq3wdpkcn",
+    "B": "ebw:heotmsu3jvf2a27hrusfkh7s"
   },
   "examples": [
     {
@@ -56,6 +56,11 @@
       "valid": true
     },
     {
+      "file": "owner-read.cbor",
+      "rule": "owner-read",
+      "valid": true
+    },
+    {
       "file": "endpoint-credential.cbor",
       "rule": "endpoint-credential",
       "valid": true
@@ -78,6 +83,11 @@
     {
       "file": "app-message.cbor",
       "rule": "app-message",
+      "valid": true
+    },
+    {
+      "file": "submission-statement.cbor",
+      "rule": "signed-submission-statement",
       "valid": true
     },
     {

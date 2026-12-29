@@ -9,6 +9,7 @@
     "prev": null,
     "type": "create",
     "status": "active",
+    "purpose": "general",
     "signed_at": 1792224000,
     "identifiers": [
       {
@@ -59,5 +60,5 @@
       "default": "any"
     }
   } >>,
-  h'6a1faa0eff416aa3e000ad65407028a28b2b42e7671ee609d4585796514134465396a4ebe37ffd5c752af8face8cd87ebf3744b63d808676c4b01dd48a49000c'
+  h'6e6338a341f2e8cb412c1f6f0bff07cdf52993519709e6ab6a701a7aadc8d3608d7647e34c7c145a93ecd86c8b4d4c8466d5152b7a7408f471861b20162b4a06'
 ]

@@ -2,7 +2,7 @@
 """Generate the SCC examples in spec/examples/.
 
 Every signed example is signed with a demo key derived from a fixed label,
-so the output is reproducible. Signatures, EBW URLs, thumbprints and hashes are
+so the output is reproducible. Signatures, digital addresses, thumbprints and hashes are
 real. Certificates are self-signed demo certificates. Timestamp tokens are
 placeholders, marked as such, since no TSA is involved.
 
@@ -70,8 +70,6 @@ rds_a_key = ed25519_key("demo/rds-a/seal")
 rds_a_cert = demo_cert(rds_a_key, "rds.example-provider.eu (demo)")
 rds_b_key = ed25519_key("demo/rds-b/seal")
 rds_b_cert = demo_cert(rds_b_key, "rds.other-provider.eu (demo)")
-ebw_a_key = ed25519_key("demo/ebw-a/seal")
-ebw_a_cert = demo_cert(ebw_a_key, "wallet.example-provider.eu (demo)")
 
 
 RDS_A = "https://rds.example-provider.eu/scc-rds"
@@ -88,6 +86,7 @@ def owner(label, rds, identifiers, policies):
         "credential_keys": [cose_key(cred)],
         "rds": rds,
         "identifiers": identifiers,
+        "purpose": "general",
         "acceptance_policies": policies,
         "status": "active",
         "signed_at": T0 - 86400,
@@ -113,10 +112,10 @@ update_op = sign1(A["ukeys"][1], upd_body)
 write("update-op", update_op, "operation")
 
 
-# Owner A's EBW provider suspends A (01 §3.1): a status operation, sealed
-# by the provider rather than signed by an update key.
-status_op = sign1(ebw_a_key, dict(upd_body, type="status", prev=sha256(update_op), status="suspended",
-                                  signed_at=T0 - 600), {33: ebw_a_cert})
+# Owner A's RDS suspends A (01 §3.1): a status operation, sealed by the
+# RDS rather than signed by an update key.
+status_op = sign1(rds_a_key, dict(upd_body, type="status", prev=sha256(update_op), status="suspended",
+                                  signed_at=T0 - 600), {33: rds_a_cert})
 write("status-op", status_op, "operation")
 
 EDD_URL = "https://edd.europa.eu"
@@ -150,24 +149,28 @@ write("edd-status-list", edd_status_list(T0), "status-list-token")
 
 
 def submission(op, t):
-    """An operation sealed by owner A's EBW provider (01 §3.6)."""
-    return sign1(ebw_a_key, {
+    """An operation sealed by owner A's RDS (01 §3.6)."""
+    return sign1(rds_a_key, {
         "type": "submission", "operation": op, "submitted_at": t,
-    }, {33: ebw_a_cert})
+    }, {33: rds_a_cert})
 
 
 sub_create = submission(A["create"], T0 - 86400)
 sub_update = submission(update_op, T0 - 3600)
 write("submission", sub_update, "submission")
 write("registration-request", dcbor({"submission": sub_create}), "registration-request")
-# A lookup of A's VAT number (01 §4, §6.3): A's head operation, in the
-# submission sealed by A's EBW provider, with its head statement.
-write("lookup-response", dcbor({"submission": sub_update, "head": head_a}), "lookup-response")
+# A lookup of A's VAT number (01 §4, §6.3): one digital address, A's, with
+# its head operation in the submission sealed by A's RDS and its head
+# statement.
+write("lookup-response", dcbor([{"submission": sub_update, "head": head_a}]), "lookup-response")
 write("resolution-response", dcbor({"operation": update_op, "head": head_a}), "resolution-response")
 write("log", dcbor([
     {"submission": sub_create, "received_at": T0 - 86390, "overridden": False},
     {"submission": sub_update, "received_at": T0 - 3590, "overridden": False},
 ]), "log")
+# Owner A reads its own log at the EDD directly (01 §6.7).
+write("owner-read", sign1(A["ukeys"][1], {"type": "owner-read", "owner": A["owner"],
+                                          "path": "/" + A["owner"] + "/log", "iat": T0}), "owner-read")
 
 # ---- Credentials (02-credentials.md) ----
 
@@ -318,7 +321,7 @@ def evid(n):
 
 
 def message_evidence(n, code, issuer, t, mref=None, **extra):
-    body = {"v": 1, "evidence_id": evid(n), "event": ETSI + EVENTS[code], "issuer": issuer,
+    body = {"v": 1, "protocol": "scc/1", "evidence_id": evid(n), "event": ETSI + EVENTS[code], "issuer": issuer,
             "event_time": t, "message": mref or message_ref, "mls": mls_ref,
             "heads": [head_a, head_b],
             "sender_assurance": sender_assurance}
@@ -330,11 +333,34 @@ def message_evidence(n, code, issuer, t, mref=None, **extra):
 
 
 ep_ref_a = {"owner": A["owner"], "subject": "Kq7vT2mXr9Lp"}
+
+
+def endpoint_statement(key, cred, body):
+    return sign1(key, body, {"scc-cred": cred})
+
+
+def submission_statement(mref, capacity=None):
+    """The sender's submission statement (05 §3.8), signed by A's endpoint."""
+    body = {
+        "type": "submission-statement", "message": mref, "epoch": 6,
+        "epoch_authenticator": epoch_auth, "owner": A["owner"], "subject": "Kq7vT2mXr9Lp",
+        "signed_at": sent_at,
+    }
+    if capacity:
+        body["capacity"] = capacity
+    return endpoint_statement(ep_a_key, cred_a, body)
+
+
+# The sender states that it acts as A's purchasing manager (05 §3.8).
+statement = submission_statement(message_ref, {"role": "purchasing-manager",
+                                               "mandate": "Purchasing authority up to EUR 10000"})
+write("submission-statement", statement, "signed-submission-statement")
 status_a = status_list_token(A, STATUSES_A, sent_at - 600)
 status_b = status_list_token(B, STATUSES_B, sent_at - 600)
 write("status-list-token", status_b, "status-list-token")
 a1 = artefact(rds_a_key, rds_a_cert, message_evidence(
-    1, "A.1", issuer_a, sent_at + 1, endpoint=ep_ref_a, statuses=[status_a]))
+    1, "A.1", issuer_a, sent_at + 1, endpoint=ep_ref_a, statuses=[status_a],
+    submission_statement=statement))
 b1 = artefact(rds_b_key, rds_b_cert, message_evidence(
     2, "B.1", issuer_b, sent_at + 2, prev=[seal_hash(a1)], peer=RDS_A))
 c1 = artefact(rds_b_key, rds_b_cert, message_evidence(
@@ -342,10 +368,6 @@ c1 = artefact(rds_b_key, rds_b_cert, message_evidence(
 c6 = artefact(rds_b_key, rds_b_cert, message_evidence(
     4, "C.6", issuer_b, sent_at + 120, prev=[seal_hash(c1)],
     endpoint={"owner": B["owner"], "subject": "Bx4nW8sYt2Qe"}, statuses=[status_b]))
-
-
-def endpoint_statement(key, cred, body):
-    return sign1(key, body, {"scc-cred": cred})
 
 
 decisions = [
@@ -427,8 +449,10 @@ write("evidence-e2-not-acknowledged", e2_silent, "evidence-artefact")
 # the recipient has no KeyPackage (03-mls.md §5.1).
 mref3 = message_ref_for(sha256(b"message 3")[:16], "basic", sha256(b"plaintext 3"),
                         sha256(b"demo ciphertext 3"))
+statement3 = submission_statement(mref3)
 a2 = artefact(rds_a_key, rds_a_cert, message_evidence(
     9, "A.2", issuer_a, sent_at + 2, mref=mref3, endpoint=ep_ref_a, statuses=[status_a],
+    submission_statement=statement3,
     reason={"code": "RA05", "scc": "no-keypackage",
             "text": "Recipient endpoint Mf8kD1yGn7Ta has no KeyPackage"}))
 write("evidence-a2", a2, "evidence-artefact")
@@ -442,7 +466,7 @@ cf_report = endpoint_statement(ep_b2_key, cred_b2, {
 })
 write("commit-failure-report", cf_report, "signed-commit-failure-report")
 x2 = artefact(rds_b_key, rds_b_cert, {
-    "v": 1, "evidence_id": evid(10), "event": "urn:ebw:scc:event:CommitFailure",
+    "v": 1, "protocol": "scc/1", "evidence_id": evid(10), "event": "urn:ebw:scc:event:CommitFailure",
     "issuer": issuer_b, "event_time": sent_at + 2001, "session_id": session_id,
     "commit_ref": commit_ref, "group_context": group_context(7), "report": cf_report,
 })
@@ -555,12 +579,13 @@ rpc("session", "endpoint-to-rds",
     res("s3", {"commits": [{"epoch": 6, "commit": fake_commit, "accepted_at": T0 + 30}]}))
 
 rpc("submit", "endpoint-to-rds",
-    req("m1", "wmp.message.deliver", msg_fields),
+    req("m1", "wmp.message.deliver", dict(msg_fields, statement=b64u(statement))),
     err("m1", -31100, "Membership mismatch",
         {"add": [{"owner": B["owner"], "subject": "Mf8kD1yGn7Ta"}], "remove": []}),
-    req("m2", "wmp.message.deliver", msg_fields),
+    req("m2", "wmp.message.deliver", dict(msg_fields, statement=b64u(statement))),
     res("m2", {"evidence": b64u(a1)}),
-    req("m3", "wmp.message.deliver", dict(msg_fields, meta=dict(meta, message_id=b64u(mref3["message_id"])))),
+    req("m3", "wmp.message.deliver", dict(msg_fields, meta=dict(meta, message_id=b64u(mref3["message_id"])),
+                                          statement=b64u(statement3))),
     err("m3", -31105, "No KeyPackage",
         {"subjects": [{"owner": B["owner"], "subject": "Mf8kD1yGn7Ta"}], "evidence": b64u(a2)}))
 
@@ -639,11 +664,11 @@ def write_json(name, obj, schema):
 write_json("rds-metadata", {
     "governing_body": {"name": "Example Provider SE", "identifier": "urn:ebw:euid:DEHRB.HRB999999"},
     "trust_domains": ["eu-qualified"], "versions": ["scc/1"],
-    "endpoints": {"client": "wss://rds.example-provider.eu/scc",
-                  "federation": "https://rds.example-provider.eu/scc/federation"},
+    "endpoints": {"scc/1": {"client": "wss://rds.example-provider.eu/scc/1",
+                            "federation": "https://rds.example-provider.eu/scc/1/federation"}},
     "cipher_suites": [1, 2], "consignment_modes": ["basic", "consented"],
     "max_message_size": 26214400, "max_ttl": 2592000, "session_idle_limit": 31536000,
-    "max_clock_skew": 300,
+    "max_clock_skew": 300, "report_limit": 600,
     "expiry": True, "scheduled_delivery": False,
     "assurance": {"identity": [LOA_HIGH], "authentication": [LOA_HIGH]},
     "evidence": {"policies": ["https://rds.example-provider.eu/policy/erds-2026"], "retention": "P10Y",

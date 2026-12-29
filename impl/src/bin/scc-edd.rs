@@ -3,7 +3,7 @@
 use anyhow::Result;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
@@ -51,7 +51,7 @@ enum Cmd {
         /// Recovery window (§3.4), in seconds.
         #[arg(long, default_value_t = 604800)]
         recovery_window: u64,
-        /// Trust store with the EBW provider seal certificates (§3.6).
+        /// Trust store with the RDS seal certificates (§3.6).
         #[arg(long, env = "SCC_TRUST")]
         trust: PathBuf,
     },
@@ -68,9 +68,6 @@ enum Cmd {
         rds: Vec<PathBuf>,
         #[arg(long)]
         tsa: Vec<PathBuf>,
-        /// EBW provider seal certificates.
-        #[arg(long)]
-        ebw: Vec<PathBuf>,
         #[arg(long)]
         out: PathBuf,
     },
@@ -94,24 +91,44 @@ fn cbor(r: Result<Vec<u8>, Problem>, ok: StatusCode) -> Response {
 
 type St = Arc<Edd>;
 
+/// The scheme of an owner's direct read (01-discovery.md §6.7).
+const OWNER_READ_SCHEME: &str = "SCC-Owner ";
+
+/// Check an owner read token, if the request carries one (§6.7). A
+/// request without one is taken to come from an RDS: mutual TLS is not
+/// enforced in this demo (see NOTES.md).
+fn owner_read(edd: &Edd, headers: &HeaderMap, owner: &str, path: &str) -> Result<(), Problem> {
+    let Some(v) = headers.get(header::AUTHORIZATION) else { return Ok(()) };
+    let tok = v
+        .to_str()
+        .ok()
+        .and_then(|v| v.strip_prefix(OWNER_READ_SCHEME))
+        .and_then(|t| scc::util::b64u_dec(t).ok())
+        .ok_or_else(|| Problem::new(401, "unauthorized-key", "malformed owner read token"))?;
+    edd.check_owner_read(&tok, owner, path)
+}
+
 async fn register(State(edd): State<St>, body: Bytes) -> Response {
     cbor(edd.register(&body), StatusCode::CREATED)
 }
 
-async fn registry_get(State(edd): State<St>, Path(owner): Path<String>) -> Response {
-    cbor(edd.resolve(&owner), StatusCode::OK)
+async fn registry_get(State(edd): State<St>, Path(owner): Path<String>, headers: HeaderMap) -> Response {
+    cbor(owner_read(&edd, &headers, &owner, &format!("/{owner}")).and_then(|_| edd.resolve(&owner)), StatusCode::OK)
 }
 
 async fn registry_post(State(edd): State<St>, Path(owner): Path<String>, body: Bytes) -> Response {
     cbor(edd.update(&owner, &body), StatusCode::OK)
 }
 
-async fn head(State(edd): State<St>, Path(owner): Path<String>) -> Response {
-    cbor(edd.head(&owner), StatusCode::OK)
+async fn head(State(edd): State<St>, Path(owner): Path<String>, headers: HeaderMap) -> Response {
+    cbor(owner_read(&edd, &headers, &owner, &format!("/{owner}/head")).and_then(|_| edd.head(&owner)), StatusCode::OK)
 }
 
-async fn log(State(edd): State<St>, Path(owner): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
-    cbor(edd.log(&owner, q.get("after").map(|s| s.as_str())), StatusCode::OK)
+async fn log(State(edd): State<St>, Path(owner): Path<String>, Query(q): Query<HashMap<String, String>>, headers: HeaderMap) -> Response {
+    cbor(
+        owner_read(&edd, &headers, &owner, &format!("/{owner}/log")).and_then(|_| edd.log(&owner, q.get("after").map(|s| s.as_str()))),
+        StatusCode::OK,
+    )
 }
 
 async fn lookup(State(edd): State<St>, Path((t, v)): Path<(String, String)>) -> Response {
@@ -142,9 +159,10 @@ async fn main() -> Result<()> {
             scc::util::write_file(out.join("server-key.pem"), t.key_pem)?;
             println!("demo TLS CA and localhost certificate written to {}", out.display());
         }
-        Cmd::PkiTrust { edd, rds, tsa, ebw, out } => {
+        Cmd::PkiTrust { edd, rds, tsa, out } => {
             let rd = |v: Vec<PathBuf>| v.iter().map(scc::util::read_file).collect::<Result<Vec<_>>>();
-            let ts = scc::certs::TrustStore { edd: rd(edd)?, rds: rd(rds)?, tsa: rd(tsa)?, ebw: rd(ebw)? };
+            let versions = scc::certs::VersionPolicy { required: vec![scc::delivery::VERSION.into()], forbidden: vec![] };
+            let ts = scc::certs::TrustStore { edd: rd(edd)?, rds: rd(rds)?, tsa: rd(tsa)?, versions };
             scc::util::write_json(&out, &ts)?;
             println!("trust store written to {}", out.display());
         }
@@ -160,9 +178,9 @@ async fn main() -> Result<()> {
                 .route("/register", post(register))
                 .route("/lookup/{t}/{v}", get(lookup))
                 .route("/status-list", get(status_list))
-                .route("/{url}", get(registry_get).post(registry_post))
-                .route("/{url}/head", get(head))
-                .route("/{url}/log", get(log))
+                .route("/{address}", get(registry_get).post(registry_post))
+                .route("/{address}/head", get(head))
+                .route("/{address}/log", get(log))
                 .with_state(edd);
             let tls = scc::net::server_tls(&tls_cert, &tls_key).await?;
             tracing::info!("EDD listening on {listen}");

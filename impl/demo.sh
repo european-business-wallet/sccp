@@ -35,20 +35,17 @@ cargo build --quiet --bins
 BIN="$PWD/target/debug"
 EDD_BIN="$BIN/scc-edd"; RDS_BIN="$BIN/scc-rds"; EP="$BIN/scc-endpoint"; VERIFY="$BIN/scc-verifier"
 
-rm -rf "$WORK"; mkdir -p "$WORK"/{edd,rds-a,rds-b,ebw-a,ebw-b,pki,logs,owners,ep,bundles}
+rm -rf "$WORK"; mkdir -p "$WORK"/{edd,rds-a,rds-b,pki,logs,owners,ep,bundles}
 
 bold "PKI (demo stand-ins: self-signed seals, local TSA, configured trust anchors)"
 "$EDD_BIN" pki-tls --out "$WORK/pki" >/dev/null
 "$EDD_BIN" init --dir "$WORK/edd" >/dev/null
 "$RDS_BIN" init --dir "$WORK/rds-a" --name "RDS A" >/dev/null
 "$RDS_BIN" init --dir "$WORK/rds-b" --name "RDS B" >/dev/null
-"$EP" owner provider-init --dir "$WORK/ebw-a" --provider ebw-a.demo >/dev/null
-"$EP" owner provider-init --dir "$WORK/ebw-b" --provider ebw-b.demo >/dev/null
 "$EDD_BIN" pki-trust --out "$WORK/pki/trust.json" \
   --edd "$WORK/edd/seal-cert.der" \
   --rds "$WORK/rds-a/seal-cert.der" --rds "$WORK/rds-b/seal-cert.der" \
-  --tsa "$WORK/rds-a/tsa-cert.der" --tsa "$WORK/rds-b/tsa-cert.der" \
-  --ebw "$WORK/ebw-a/seal-cert.der" --ebw "$WORK/ebw-b/seal-cert.der" >/dev/null
+  --tsa "$WORK/rds-a/tsa-cert.der" --tsa "$WORK/rds-b/tsa-cert.der" >/dev/null
 export SCC_TLS_CA="$WORK/pki/ca.pem"
 export SCC_TRUST="$WORK/pki/trust.json"
 TLS=(--tls-cert "$WORK/pki/server.pem" --tls-key "$WORK/pki/server-key.pem")
@@ -58,10 +55,10 @@ bold "Starting the EDD and two RDSes"
 "$EDD_BIN" serve --dir "$WORK/edd" --listen "127.0.0.1:$EDD_PORT" --base-url "$EDD" "${TLS[@]}" \
   >"$WORK/logs/edd.log" 2>&1 & PIDS+=($!)
 "$RDS_BIN" serve --dir "$WORK/rds-a" --name "RDS A Provider SE (demo)" \
-  --listen "127.0.0.1:$RDSA_PORT" --url "$RDSA" --edd "$EDD" --trust "$SCC_TRUST" "${TLS[@]}" --subjects-ttl 2 \
+  --listen "127.0.0.1:$RDSA_PORT" --url "$RDSA" --edd "$EDD" --trust "$SCC_TRUST" "${TLS[@]}" --subjects-ttl 2 --report-limit 3 \
   >"$WORK/logs/rds-a.log" 2>&1 & PIDS+=($!)
 "$RDS_BIN" serve --dir "$WORK/rds-b" --name "RDS B Provider AB (demo)" \
-  --listen "127.0.0.1:$RDSB_PORT" --url "$RDSB" --edd "$EDD" --trust "$SCC_TRUST" "${TLS[@]}" --subjects-ttl 2 \
+  --listen "127.0.0.1:$RDSB_PORT" --url "$RDSB" --edd "$EDD" --trust "$SCC_TRUST" "${TLS[@]}" --subjects-ttl 2 --report-limit 3 \
   >"$WORK/logs/rds-b.log" 2>&1 & PIDS+=($!)
 for url in "$EDD/.well-known/edd" "$RDSA" "$RDSB"; do
   for _ in $(seq 1 50); do curl -sf --cacert "$SCC_TLS_CA" "$url" >/dev/null && break; sleep 0.2; done
@@ -77,13 +74,20 @@ if "$PY" -c "import jsonschema" 2>/dev/null; then
   done
 fi
 
-bold "Registering two EBW owners with the EDD (each through its EBW provider, which seals the submission)"
-A=$("$EP" owner init --dir "$WORK/owners/a" --edd "$EDD" --provider "$WORK/ebw-a" --rds-url "$RDSA" \
+bold "Registering two EBW owners with the EDD (each through its RDS, which seals the submission)"
+A=$("$EP" owner init --dir "$WORK/owners/a" --edd "$EDD" --rds-dir "$WORK/rds-a" --rds-url "$RDSA" \
     --identifier vat:DE123456789 --policy invoices=any)
-B=$("$EP" owner init --dir "$WORK/owners/b" --edd "$EDD" --provider "$WORK/ebw-b" --rds-url "$RDSB" \
+B=$("$EP" owner init --dir "$WORK/owners/b" --edd "$EDD" --rds-dir "$WORK/rds-b" --rds-url "$RDSB" \
     --identifier vat:SE556677889901 --policy invoices=quorum:2)
 echo "owner A: $A  (home RDS $RDSA)"
 echo "owner B: $B  (home RDS $RDSB)"
+step "B registers a second digital address for its legal department, with the same identifier"
+B_LEGAL=$("$EP" owner init --dir "$WORK/owners/b-legal" --edd "$EDD" --rds-dir "$WORK/rds-b" --rds-url "$RDSB" \
+    --identifier vat:SE556677889901 --purpose legal)
+step "RDS A looks up B's VAT number: both digital addresses, each with its purpose"
+"$RDS_BIN" lookup --edd "$EDD" --trust "$SCC_TRUST" vat:SE556677889901 | tee "$WORK/lookup.txt" | sed 's/^/  /'
+grep -q "^$B general$" "$WORK/lookup.txt" && grep -q "^$B_LEGAL legal$" "$WORK/lookup.txt" \
+  || { echo "lookup did not return both digital addresses"; exit 1; }
 
 # new_endpoint OWNER NAME RDSURL ROLES HOLDER
 new_endpoint() {
@@ -113,7 +117,8 @@ send() { # FROM_EP ROLE TO BODY [extra args]
 sync() { for e in "$@"; do echo "[$e]"; "$EP" sync --dir "$WORK/ep/$e" | sed 's/^/  /'; done; }
 
 bold "Message 1: A/purchasing (a1) -> B/invoices, creating a session"
-M1=$(send a1 purchasing "$B#invoices" "Purchase order 4711: 100 widgets at EUR 2.50" --subject "PO 4711")
+M1=$(send a1 purchasing "$B#invoices" "Purchase order 4711: 100 widgets at EUR 2.50" --subject "PO 4711" \
+  --capacity purchasing-manager --mandate "Purchasing authority up to EUR 10000")
 sleep 1
 step "B's endpoints process their queues (Welcome, message, decryption report)"
 sync b1 b2
@@ -213,6 +218,8 @@ step "meanwhile owner B enrols b4; RDS A cannot see it"
 new_endpoint b b4 "$RDSB" default,invoices h-b4
 "$EP" owner publish-status --dir "$WORK/owners/b"
 "$EP" register --dir "$WORK/ep/b4" --credential "$WORK/ep/b4/credential.cbor"
+step "b4 asks for offers: each message is offered first, and b4 takes it only if its epoch authenticator agrees"
+"$EP" configure --dir "$WORK/ep/b4" --epoch-check on
 step "contact returns; RDS B finds b4 missing from the session: B.2 membership-mismatch"
 "$RDS_BIN" partition --rds "$RDSA" --peer "$RDSB" --heal
 sleep 6
@@ -235,35 +242,42 @@ sync a1 a2
 
 bold "Message 13: the recipients take the message but never report (silence)"
 for e in b1 b3 b4; do "$EP" configure --dir "$WORK/ep/$e" --false-report silent; done
-M13=$(send a1 purchasing "$B#invoices" "Order confirmation 4715" --ttl 4)
+M13=$(send a1 purchasing "$B#invoices" "Order confirmation 4715")
 sleep 1
 sync b1 b3 b4
-echo "waiting for expiry..."
-sleep 7
+echo "waiting for the report limit (3 s in this demo) to pass..."
+sleep 5
 sync a1 a2
 for e in b1 b3 b4; do "$EP" configure --dir "$WORK/ep/$e" --false-report none; done
 
-bold "Owner status: B's EBW provider suspends B with a status operation (doc 1 §3.1)"
-"$EP" owner provider-status --provider "$WORK/ebw-b" --edd "$EDD" --owner "$B" --status suspended
+bold "Owner status: B's RDS suspends B with a status operation (doc 1 §3.1)"
+"$RDS_BIN" owner-status --dir "$WORK/rds-b" --edd "$EDD" --trust "$SCC_TRUST" --owner "$B" --status suspended
 echo "waiting for the RDSes to refetch the EDD status list (doc 1 §5.3)..."
 sleep 6
 "$EP" send --dir "$WORK/ep/a1" --from-role purchasing --to "$B#invoices" --body "Order while suspended" \
   --id-out "$WORK/suspended-id" 2>&1 | tee "$WORK/suspended.out"
 grep -q "A.2 (-31109" "$WORK/suspended.out" || { echo "UNEXPECTED: message to a suspended owner not rejected"; exit 1; }
-step "The provider reinstates B; messages flow again"
-"$EP" owner provider-status --provider "$WORK/ebw-b" --edd "$EDD" --owner "$B" --status active
+step "RDS B reinstates B; messages flow again"
+"$RDS_BIN" owner-status --dir "$WORK/rds-b" --edd "$EDD" --trust "$SCC_TRUST" --owner "$B" --status active
 sleep 6
 M14=$(send a1 purchasing "$B#invoices" "Order 4716, after reinstatement")
 sleep 1
-sync b1 b3 b4
+sync b4 b1 b3
 sleep 1
 sync a1
+step "B audits its own log directly at the EDD, without its RDS, and sees RDS B's status operations"
+"$EP" owner audit --dir "$WORK/owners/b" | tee "$WORK/audit-b.txt" | sed 's/^/  /'
+step "B lists its messages and their evidence from RDS B, through b3, including those other endpoints sent and received"
+"$EP" history --dir "$WORK/ep/b3" | tee "$WORK/history-b.txt" | sed 's/^/  /'
+grep -q " sent .* by " "$WORK/history-b.txt" || { echo "history lacks B's sent messages"; exit 1; }
+[ "$(grep -c '^[0-9]*: status ' "$WORK/audit-b.txt")" = 2 ] || { echo "UNEXPECTED: audit does not show both status operations"; exit 1; }
 
 bold "Endpoint records"
 for e in a1 a2 b1 b2 b3 b4; do echo "[$e]"; "$EP" list --dir "$WORK/ep/$e" | sed 's/^/  /'; done
 
 bold "Collecting evidence and private data (verification bundles)"
 "$EP" export --dir "$WORK/ep/a1" --message="$M1" --out "$WORK/bundles/m1-sender"
+"$EP" export --dir "$WORK/ep/a1" --message="$M2" --out "$WORK/bundles/m2-recipient"
 "$EP" export --dir "$WORK/ep/b1" --message="$M1" --out "$WORK/bundles/m1-recipient"
 "$EP" export --dir "$WORK/ep/a2" --message="$M3" --out "$WORK/bundles/m3-sender"
 "$EP" export --dir "$WORK/ep/a1" --message="$M4" --out "$WORK/bundles/m4-sender"
@@ -287,6 +301,8 @@ verify() { # NAME BUNDLE PLAINTEXT
 verify "message 1, sender's bundle (A -> B)" m1-sender "Purchase order 4711: 100 widgets at EUR 2.50"
 verify "message 1, recipient's bundle" m1-recipient "Purchase order 4711: 100 widgets at EUR 2.50"
 verify "message 2 (B -> A)" m2-sender "Invoice 2026-0815 for PO 4711: EUR 250.00"
+step "message 2, exported by a1 after b2's revocation: b2's credential is checked as of issuance, so it still verifies"
+verify "message 2, recipient a1's bundle" m2-recipient "Invoice 2026-0815 for PO 4711: EUR 250.00"
 verify "message 3 (A -> B)" m3-sender "Payment of EUR 250.00 sent for invoice 2026-0815"
 verify "message 4 (after the membership change, epoch 2)" m4-sender "Delivery note for PO 4711"
 verify "message 5 (consented, quorum 2)" m5-sender "Contract amendment 7: please accept"
@@ -304,7 +320,7 @@ verify "message 11 (message 10 sent again, epoch 4)" m11-sender "Shipping notice
 step "message 12: E.2 decryption-failed with invalid-epoch reports (group-state dispute)"
 step "b1 presents its state for epoch 3, agreed through message 9's E.1; the verifier replays the Commit for epoch 4: the claim fails"
 verify "message 12, recipient b1's bundle (its anchor state)" m12-recipient "Order confirmation 4714"
-step "message 13: E.2 not-acknowledged; with no report, decryptability cannot be shown"
+step "message 13: E.2 not-acknowledged: the recipients stayed silent past the report limit, so it was not delivered"
 verify "message 13 (E.2 not-acknowledged)" m13-sender "Order confirmation 4715" || echo "(exit $?: INCOMPLETE, as expected)"
 
 if command -v cddl >/dev/null; then
