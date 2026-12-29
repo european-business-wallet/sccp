@@ -31,6 +31,7 @@ registry-document = (
   "credential_keys": [1*5 COSE_Key],
   "rds": rds-url,
   "identifiers": [* identifier],
+  "purpose": tstr .size (1..64),               ; what the digital address is used for
   "acceptance_policies": acceptance-policies,
   "status": owner-status,
   ? "successor": digital-address,                     ; present if status is "merged"
@@ -88,7 +89,9 @@ registration-request = {
   "submission": bstr .cbor submission,        ; of a create operation
 }
 
-lookup-response = {
+lookup-response = [+ lookup-entry]            ; one per digital address, in order of registration
+
+lookup-entry = {
   "submission": bstr .cbor submission,        ; of the head operation
   "head": bstr .cbor head-statement,
 }

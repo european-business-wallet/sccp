@@ -87,6 +87,7 @@ impl Owner {
         rds_dir: &Path,
         rds: String,
         identifiers: Vec<Identifier>,
+        purpose: String,
         policies: BTreeMap<String, AcceptancePolicy>,
     ) -> Result<Self> {
         if dir.join("owner.json").exists() {
@@ -103,6 +104,7 @@ impl Owner {
             credential_keys: vec![credential_key.public()],
             rds: rds.clone(),
             identifiers,
+            purpose,
             acceptance_policies,
             signed_at: now(),
         };

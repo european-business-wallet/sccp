@@ -126,7 +126,7 @@ paths:
     get:
       tags: [lookup]
       operationId: lookup
-      summary: Lookup (existing identifier to digital address)
+      summary: Lookup (existing identifier to digital addresses)
       parameters:
         - name: type
           in: path
@@ -142,7 +142,7 @@ paths:
             type: string
       responses:
         "200":
-          description: The head operation of the digital address to which the identifier is bound, in its submission, with its head statement.
+          description: For each digital address to which the identifier is bound, in order of registration, its head operation in its submission, with its head statement.
           content:
             application/cbor:
               schema:
@@ -226,7 +226,7 @@ components:
       description: |
         The request failed. Problem types: malformed-operation (400),
         unauthorized-key (403), unauthorized-rds (403), invalid-seal (403),
-        stale-prev (409), ended (410), identifier-in-use (409),
+        stale-prev (409), ended (410),
         invalid-status-change (422).
       content:
         application/concise-problem-details+cbor:

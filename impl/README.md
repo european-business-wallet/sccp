@@ -46,7 +46,9 @@ The script builds the binaries and, in `target/demo/`:
    `rds-metadata.schema.json` (if Python `jsonschema` is available);
 3. registers two owners with the EDD, each through its RDS, which
    seals the submission (A served by RDS A, B by RDS B, with an
-   acceptance policy `quorum:2` for B's `invoices` role);
+   acceptance policy `quorum:2` for B's `invoices` role). B registers a
+   second digital address with the same VAT number and the purpose
+   `legal`, and a lookup of that VAT number returns both;
 4. enrols two endpoints per owner: each endpoint makes a credential
    request, the owner issues a credential and publishes its status list,
    and the endpoint registers with its home RDS and publishes KeyPackages;

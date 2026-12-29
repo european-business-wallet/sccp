@@ -7,9 +7,10 @@
   {},
   << {
     "rds": "https://rds.example-provider.eu/scc-rds",
-    "prev": h'b72181b5594fee7bb5905a4b62caf7413b40572eb9d2b9ec0e30fd76b2cc62f4',
+    "prev": h'930c05da2b6b36440528ee5fc28a31e82056f2b56e47dca772f0672671cb3ed0',
     "type": "status",
     "status": "suspended",
+    "purpose": "general",
     "signed_at": 1792309800,
     "identifiers": [
       {
@@ -44,5 +45,5 @@
       ]
     }
   } >>,
-  h'63fe8823cbf1bb8f6611b2f912dd104cfe7f7ff0bb0bb46958a1879880d51706578bf87399112bee45671a03d19f029abcaf3ac51a5d7c72268620781f12b40f'
+  h'aa05af672d3fbe83cb5499d1d777ae386817a9c8c59852e1134a5a3ae991db63a954d26f20194d96d590cc9c325c0026b0ca17fa85bed1be2a7a3992f7921d03'
 ]

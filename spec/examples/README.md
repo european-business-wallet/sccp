@@ -20,8 +20,8 @@ The two EBW owners in the examples are:
 
 | Owner | Digital address | RDS | Policies |
 |---|---|---|---|
-| A (sender) | `ebw:zloeskxezkk6rcwjazemu3kv` | `rds.example-provider.eu` | `default: any` |
-| B (recipient) | `ebw:b6dfjgp65nghmp7glsnrbvq4` | `rds.other-provider.eu` | `default: any`, `invoices: quorum 2` |
+| A (sender) | `ebw:fkmfpgtms22itk5dq3wdpkcn` | `rds.example-provider.eu` | `default: any` |
+| B (recipient) | `ebw:heotmsu3jvf2a27hrusfkh7s` | `rds.other-provider.eu` | `default: any`, `invoices: quorum 2` |
 
 Endpoint A/`Kq7vT2mXr9Lp` (role `purchasing`) sends an invoice in
 `consented` mode to B's `invoices` role. B's endpoints `Bx4nW8sYt2Qe` and

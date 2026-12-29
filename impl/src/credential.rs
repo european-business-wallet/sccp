@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn status_list_roundtrip() {
         let k = PrivateKey::generate_ed25519();
-        let owner = "ebw:zloeskxezkk6rcwjazemu3kv";
+        let owner = "ebw:fkmfpgtms22itk5dq3wdpkcn";
         let t = StatusListToken::build(&k, owner, "https://x/1", &[0, 0, 0, 1, 0, 2, 0, 0], 100, 200, Some(10));
         assert_eq!(t.claims.bits, 2);
         assert_eq!(t.status(3).unwrap(), 1);

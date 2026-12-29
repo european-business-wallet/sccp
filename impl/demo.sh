@@ -81,6 +81,13 @@ B=$("$EP" owner init --dir "$WORK/owners/b" --edd "$EDD" --rds-dir "$WORK/rds-b"
     --identifier vat:SE556677889901 --policy invoices=quorum:2)
 echo "owner A: $A  (home RDS $RDSA)"
 echo "owner B: $B  (home RDS $RDSB)"
+step "B registers a second digital address for its legal department, with the same identifier"
+B_LEGAL=$("$EP" owner init --dir "$WORK/owners/b-legal" --edd "$EDD" --rds-dir "$WORK/rds-b" --rds-url "$RDSB" \
+    --identifier vat:SE556677889901 --purpose legal)
+step "RDS A looks up B's VAT number: both digital addresses, each with its purpose"
+"$RDS_BIN" lookup --edd "$EDD" --trust "$SCC_TRUST" vat:SE556677889901 | tee "$WORK/lookup.txt" | sed 's/^/  /'
+grep -q "^$B general$" "$WORK/lookup.txt" && grep -q "^$B_LEGAL legal$" "$WORK/lookup.txt" \
+  || { echo "lookup did not return both digital addresses"; exit 1; }
 
 # new_endpoint OWNER NAME RDSURL ROLES HOLDER
 new_endpoint() {

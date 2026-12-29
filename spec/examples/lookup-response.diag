@@ -1,82 +1,85 @@
-{
-  "head": << [
-    << {
-      1: -8,
-      4: h'775e334bb601d0ae3f7200b77e10c2b9c2958cb0a86052e778b3bb7791b6ef43',
-      33: h'308201123081c5a003020102020101300506032b65703033311d301b06035504030c146564642e6575726f70612e6575202864656d6f2931123010060355040a0c0944454d4f204f4e4c59301e170d3236303130313030303030305a170d3238303130313030303030305a3033311d301b06035504030c146564642e6575726f70612e6575202864656d6f2931123010060355040a0c0944454d4f204f4e4c59302a300506032b657003210087efec3277a1f76a54c2911291dc416976e151b0dec8df7bc7835bf0bce56ef7300506032b657003410037ff76e154b86015ef7541b1eabcb41a85e483c26582b1eab601738550d1eda88f48b80898bd59b9bf3a3fd69413b15a1e337a090988b8eb54eba5e36f40ff05'
-    } >>,
-    {},
-    << {
-      "seq": 2,
-      "head": h'b72181b5594fee7bb5905a4b62caf7413b40572eb9d2b9ec0e30fd76b2cc62f4',
-      "type": "head-statement",
-      "owner": "ebw:zloeskxezkk6rcwjazemu3kv",
-      "issued_at": 1792306810,
-      "status_list": {
-        "idx": 1,
-        "uri": "https://edd.europa.eu/status-list"
-      }
-    } >>,
-    h'474ea81f52708e8d304f0c5b5f38ffb5bcb4266df1905183320bb2dfeba99fb9b3463ed8ab3ff7455c6d666a73d634185afe3741169c983b1d29721111a97f0c'
-  ] >>,
-  "submission": << [
-    << {
-      1: -8,
-      4: h'8b1b05f2941096cd9b39c9d81847ea38b711050dcb926bd86704be30a247785c',
-      33: h'308201263081d9a003020102020101300506032b6570303d3127302506035504030c1e7264732e6578616d706c652d70726f76696465722e6575202864656d6f2931123010060355040a0c0944454d4f204f4e4c59301e170d3236303130313030303030305a170d3238303130313030303030305a303d3127302506035504030c1e7264732e6578616d706c652d70726f76696465722e6575202864656d6f2931123010060355040a0c0944454d4f204f4e4c59302a300506032b65700321005f6e0b7e6965fdc25b7f525d7ae1ad19aa8930164e2509b483d8fb8c75c3ebfa300506032b65700341004bc278dac2dc20c23061a944ef3e1b405c23c52515ac93d96c9e9af1f4e5b478644f8475258220bac8f15d03e6799220beca551505d4ff2da119adf33fbcff05'
-    } >>,
-    {},
-    << {
-      "type": "submission",
-      "operation": << [
-        << {
-          1: -8,
-          4: h'bafe474c0410cee358e08a4ce8b58b910d69c17d70dce8cdcd48c6544c013074'
-        } >>,
-        {},
-        << {
-          "rds": "https://rds.example-provider.eu/scc-rds",
-          "prev": h'cadc492ae4ca95e88ac90648ca6d556991b834c16ec79bf8276d1324bdc908f7',
-          "type": "update",
-          "status": "active",
-          "signed_at": 1792306800,
-          "identifiers": [
-            {
-              "type": "vat",
-              "value": "DE123456789"
+[
+  {
+    "head": << [
+      << {
+        1: -8,
+        4: h'775e334bb601d0ae3f7200b77e10c2b9c2958cb0a86052e778b3bb7791b6ef43',
+        33: h'308201123081c5a003020102020101300506032b65703033311d301b06035504030c146564642e6575726f70612e6575202864656d6f2931123010060355040a0c0944454d4f204f4e4c59301e170d3236303130313030303030305a170d3238303130313030303030305a3033311d301b06035504030c146564642e6575726f70612e6575202864656d6f2931123010060355040a0c0944454d4f204f4e4c59302a300506032b657003210087efec3277a1f76a54c2911291dc416976e151b0dec8df7bc7835bf0bce56ef7300506032b657003410037ff76e154b86015ef7541b1eabcb41a85e483c26582b1eab601738550d1eda88f48b80898bd59b9bf3a3fd69413b15a1e337a090988b8eb54eba5e36f40ff05'
+      } >>,
+      {},
+      << {
+        "seq": 2,
+        "head": h'930c05da2b6b36440528ee5fc28a31e82056f2b56e47dca772f0672671cb3ed0',
+        "type": "head-statement",
+        "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn",
+        "issued_at": 1792306810,
+        "status_list": {
+          "idx": 1,
+          "uri": "https://edd.europa.eu/status-list"
+        }
+      } >>,
+      h'2236c57f334aad709a165f3af19d4666de5b9ef47e8b033389c12635dcaba372277abe70ea71e0a3a6e0f10556115bad2973c6ae172cfe2b10062fc081cb0b00'
+    ] >>,
+    "submission": << [
+      << {
+        1: -8,
+        4: h'8b1b05f2941096cd9b39c9d81847ea38b711050dcb926bd86704be30a247785c',
+        33: h'308201263081d9a003020102020101300506032b6570303d3127302506035504030c1e7264732e6578616d706c652d70726f76696465722e6575202864656d6f2931123010060355040a0c0944454d4f204f4e4c59301e170d3236303130313030303030305a170d3238303130313030303030305a303d3127302506035504030c1e7264732e6578616d706c652d70726f76696465722e6575202864656d6f2931123010060355040a0c0944454d4f204f4e4c59302a300506032b65700321005f6e0b7e6965fdc25b7f525d7ae1ad19aa8930164e2509b483d8fb8c75c3ebfa300506032b65700341004bc278dac2dc20c23061a944ef3e1b405c23c52515ac93d96c9e9af1f4e5b478644f8475258220bac8f15d03e6799220beca551505d4ff2da119adf33fbcff05'
+      } >>,
+      {},
+      << {
+        "type": "submission",
+        "operation": << [
+          << {
+            1: -8,
+            4: h'bafe474c0410cee358e08a4ce8b58b910d69c17d70dce8cdcd48c6544c013074'
+          } >>,
+          {},
+          << {
+            "rds": "https://rds.example-provider.eu/scc-rds",
+            "prev": h'2a98579a6c96b489aba386ec37a84d32e2f9fab2d3c97a5d184dd369de546cab',
+            "type": "update",
+            "status": "active",
+            "purpose": "general",
+            "signed_at": 1792306800,
+            "identifiers": [
+              {
+                "type": "vat",
+                "value": "DE123456789"
+              }
+            ],
+            "update_keys": [
+              {
+                1: 1,
+                -1: 6,
+                -2: h'b0a8f98556303a24bcac31684b2475e7ad977c77216e61cc579009760262406f'
+              },
+              {
+                1: 1,
+                -1: 6,
+                -2: h'5943bf39eb99a942fb3481985a74af4fb7fe566d387efff271466ab55088581d'
+              }
+            ],
+            "credential_keys": [
+              {
+                1: 1,
+                -1: 6,
+                -2: h'3c01e121ac321e7b3d7e7e915e6b907381e166802d3ef7b3ee4190b24978c387'
+              }
+            ],
+            "acceptance_policies": {
+              "default": "any",
+              "contracts": [
+                "quorum",
+                2
+              ]
             }
-          ],
-          "update_keys": [
-            {
-              1: 1,
-              -1: 6,
-              -2: h'b0a8f98556303a24bcac31684b2475e7ad977c77216e61cc579009760262406f'
-            },
-            {
-              1: 1,
-              -1: 6,
-              -2: h'5943bf39eb99a942fb3481985a74af4fb7fe566d387efff271466ab55088581d'
-            }
-          ],
-          "credential_keys": [
-            {
-              1: 1,
-              -1: 6,
-              -2: h'3c01e121ac321e7b3d7e7e915e6b907381e166802d3ef7b3ee4190b24978c387'
-            }
-          ],
-          "acceptance_policies": {
-            "default": "any",
-            "contracts": [
-              "quorum",
-              2
-            ]
-          }
-        } >>,
-        h'72396a62443a532557b9aa47320897e1d54826483f028c0cd797b4ecd89dd1acc35dbb3229be31453a4485ac42c9b740b5a880fcdfc4e538c4b637180ad3850f'
-      ] >>,
-      "submitted_at": 1792306800
-    } >>,
-    h'dd2fcf4925e2d91fd1a463d68dea9102f5bdb8ae8ee3f2c5c37317d72851171d50035a9afe1f2c03fa4d956caf27ccd057ab47835b5c24449ce6997548228a03'
-  ] >>
-}
+          } >>,
+          h'95ed2787c7f7e9236892c5c7f820d63141c6c79718725ba138d2babcf9c1e9e02b4878a214a771136019c96a96b539a068393f2b0370f29f5ab308dd996c9407'
+        ] >>,
+        "submitted_at": 1792306800
+      } >>,
+      h'7f721176fcd4d43a87a5a063a4d37879798904e596b93861ccf7f120f6cf6edc573cd20e632ed99cb9b4835ee00418bde218b93eb75fbc21c7505531e5191301'
+    ] >>
+  }
+]

@@ -137,6 +137,10 @@ enum OwnerCmd {
         /// Existing identifiers (type:value), e.g. vat:DE123456789.
         #[arg(long)]
         identifier: Vec<String>,
+        /// What the digital address is used for (01 §3.2). An owner may
+        /// register several digital addresses with the same identifiers.
+        #[arg(long, default_value = "general")]
+        purpose: String,
         /// Acceptance policies: role=any|all|quorum:N.
         #[arg(long)]
         policy: Vec<String>,
@@ -195,7 +199,7 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
         Cmd::Owner { cmd } => match cmd {
-            OwnerCmd::Init { dir, edd, rds_dir, rds_url, identifier, policy } => {
+            OwnerCmd::Init { dir, edd, rds_dir, rds_url, identifier, purpose, policy } => {
                 let edd = scc::edd::EddClient::new(&edd, trust(&cli.trust)?)?;
                 let ids = identifier.iter().map(|i| Identifier::parse(i)).collect::<Result<Vec<_>>>()?;
                 let mut pols = BTreeMap::new();
@@ -203,7 +207,7 @@ async fn main() -> Result<()> {
                     let (r, v) = p.split_once('=').context("policy must be role=policy")?;
                     pols.insert(r.to_string(), AcceptancePolicy::parse(v)?);
                 }
-                let o = Owner::init(&dir, &edd, &rds_dir, rds_url, ids, pols).await?;
+                let o = Owner::init(&dir, &edd, &rds_dir, rds_url, ids, purpose, pols).await?;
                 println!("{}", o.cfg.owner);
             }
             OwnerCmd::Issue { dir, request, out, roles, holder, validity } => {

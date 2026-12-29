@@ -1,12 +1,12 @@
 {
   "to": {
     "role": "invoices",
-    "owner": "ebw:b6dfjgp65nghmp7glsnrbvq4"
+    "owner": "ebw:heotmsu3jvf2a27hrusfkh7s"
   },
   "body": h'255044462d312e37202864656d6f20626f647929',
   "from": {
     "role": "purchasing",
-    "owner": "ebw:zloeskxezkk6rcwjazemu3kv"
+    "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn"
   },
   "salt": h'3261b4a8fbe54b47c0109b1cc71a9cb5',
   "sent_at": 1792310460,

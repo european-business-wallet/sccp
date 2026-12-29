@@ -7,14 +7,14 @@
   {},
   << {
     "seq": 2,
-    "head": h'b72181b5594fee7bb5905a4b62caf7413b40572eb9d2b9ec0e30fd76b2cc62f4',
+    "head": h'930c05da2b6b36440528ee5fc28a31e82056f2b56e47dca772f0672671cb3ed0',
     "type": "head-statement",
-    "owner": "ebw:zloeskxezkk6rcwjazemu3kv",
+    "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn",
     "issued_at": 1792306810,
     "status_list": {
       "idx": 1,
       "uri": "https://edd.europa.eu/status-list"
     }
   } >>,
-  h'474ea81f52708e8d304f0c5b5f38ffb5bcb4266df1905183320bb2dfeba99fb9b3463ed8ab3ff7455c6d666a73d634185afe3741169c983b1d29721111a97f0c'
+  h'2236c57f334aad709a165f3af19d4666de5b9ef47e8b033389c12635dcaba372277abe70ea71e0a3a6e0f10556115bad2973c6ae172cfe2b10062fc081cb0b00'
 ]

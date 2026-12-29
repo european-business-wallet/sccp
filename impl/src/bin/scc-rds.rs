@@ -75,6 +75,17 @@ enum Cmd {
         #[arg(long)]
         status: String,
     },
+    /// Look up the digital addresses bound to an existing identifier
+    /// (01-discovery.md §4, §6.3), and print each with its purpose.
+    Lookup {
+        #[arg(long)]
+        edd: String,
+        /// Trusted certificates (stand-in for the EU Trusted Lists).
+        #[arg(long)]
+        trust: PathBuf,
+        /// The identifier, as type:value (e.g. vat:DE123456789).
+        identifier: String,
+    },
     /// DEMO ONLY: make a running RDS treat a peer as unreachable (or, with
     /// --heal, reachable again), to simulate a network partition.
     Partition {
@@ -128,6 +139,17 @@ async fn main() -> Result<()> {
             let status: scc::types::OwnerStatus = serde_json::from_value(serde_json::Value::String(status))?;
             scc::owner::OwnerRds::load(&dir)?.set_status(&edd, &owner, status).await?;
             println!("{owner}: status {}", status.as_str());
+        }
+        Cmd::Lookup { edd, trust, identifier } => {
+            let edd = scc::edd::EddClient::new(&edd, scc::certs::TrustStore::load(&trust)?)?;
+            let id = scc::types::Identifier::parse(&identifier)?;
+            let found = edd.lookup(&id).await?;
+            if found.is_empty() {
+                anyhow::bail!("no digital address for {identifier}");
+            }
+            for (owner, purpose) in found {
+                println!("{owner} {purpose}");
+            }
         }
         Cmd::Partition { rds, peer, heal } => {
             let http = scc::net::http_client()?;

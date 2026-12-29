@@ -5,7 +5,7 @@
 ## 1. Introduction
 
 Each EBW owner has at least one **digital address**, such as
-`ebw:zloeskxezkk6rcwjazemu3kv`. The part after `ebw:` is derived from a
+`ebw:fkmfpgtms22itk5dq3wdpkcn`. The part after `ebw:` is derived from a
 hash of the operation that created it. The European Digital Directory
 (EDD) stores, for each digital address, a log of signed operations. The latest
 valid operation sets the address's **registry document**, which holds:
@@ -14,6 +14,7 @@ valid operation sets the address's **registry document**, which holds:
 - the **credential keys** that may sign endpoint credentials (doc 2);
 - the owner's **home RDS**;
 - the owner's **existing identifiers**, such as an EUID or VAT number;
+- the address's **purpose**, such as `general` or `invoices`;
 - the owner's **acceptance policies**;
 - the owner's **status**: active, suspended, retired, merged or closed.
 
@@ -44,13 +45,12 @@ Relying parties can check a registry document without trusting the EDD. The EDD 
 1. not to refuse valid operations;
 2. not to serve stale registry documents, or withhold operations when
    serving a log;
-3. to keep each identifier bound to at most one digital address (§4);
-4. to mark head statements as replaced in its status list (§5.3).
+3. to mark head statements as replaced in its status list (§5.3).
 
 Points 1 and 2 can be checked by auditing the log (§6.4), but not
 prevented. The status list limits how stale a registry document can be
-(§5.3). Points 3 and 4 rest on the EDD's role under Article 10 of the
-draft EBW Regulation.
+(§5.3). Point 3 rests on the EDD's role under Article 10 of the draft EBW
+Regulation.
 
 ## 2. Digital addresses
 
@@ -102,6 +102,7 @@ registry-document = (
   "credential_keys": [1*5 COSE_Key],
   "rds": rds-url,
   "identifiers": [* identifier],
+  "purpose": tstr .size (1..64),               ; what the digital address is used for
   "acceptance_policies": acceptance-policies,
   "status": owner-status,
   ? "successor": digital-address,     ; present if status is "merged"
@@ -173,6 +174,13 @@ identifier-type = "euid" / "lei" / "vat" / "eori" / "iso6523"
 | `eori` | EORI number | `DE1234567890123` |
 | `iso6523` | ISO 6523 ICD and identifier, separated by `:` | `0007:5567164818` |
 
+**`purpose`** — what the digital address is used for, as a short label
+chosen by the owner, such as `general`, `invoices` or `legal`. An owner
+may hold several digital addresses with the same identifiers, for
+example one per department (§4). Lookup returns all of them, and the
+sender chooses one by its purpose. An owner with one digital address
+SHOULD use `general`.
+
 **`acceptance_policies`** — how many holders of a role must accept a
 message sent in `consented` mode (doc 4 §7.4):
 
@@ -227,9 +235,7 @@ The EDD MUST accept an operation only if all of these hold:
 3. The registry document follows the rules for `status` in §3.2.
 4. `prev` names the current head, or the recovery rule (§3.4) applies.
 5. The current status is not `retired`, `merged` or `closed`.
-6. No identifier in the new registry document is bound to another digital
-   address (§4).
-7. `rds` is an `https` URL.
+6. `rds` is an `https` URL.
 
 A create operation is accepted only through registration (§6.2).
 
@@ -307,16 +313,17 @@ sealing a submission whose registry document lists an identifier, the
 RDS vouches that the owner is the entity known by that identifier. Senders
 rely on that qualified seal, not on the EDD.
 
-The EDD keeps the binding unique. An identifier is **bound** to a digital
-address while that URL's current registry document lists it and its status is
-not final (§3.2). The EDD MUST reject an operation that lists an
-identifier bound to another digital address. An identifier is released when the
-owner removes it from its registry document, or when the URL's status
-becomes final.
+An identifier is **bound** to a digital address while the address's
+current registry document lists it and its status is not final (§3.2).
+One identifier may be bound to several digital addresses, each with its
+own `purpose`: an owner may, for example, keep one for each department.
+An identifier is released from a digital address when the owner removes
+it from the registry document, or when the address's status becomes
+final.
 
-Lookup (§6.3) returns the current head operation of the digital address to which
-an identifier is bound, in the submission that carried it, with its head
-statement. The client checks that:
+Lookup (§6.3) returns, for each digital address to which an identifier
+is bound, its current head operation, in the submission that carried it,
+with its head statement. For each, the client checks that:
 
 1. the head statement verifies and its entry in a currently valid status
    list token is VALID (§5.3);
@@ -326,7 +333,10 @@ statement. The client checks that:
    EU Trusted Lists (§3.6); and
 4. the operation's registry document lists the identifier.
 
-The digital address is the `owner` in the head statement.
+The digital address is the `owner` in the head statement. A client
+that cannot choose among several digital addresses by their `purpose`
+SHOULD use the one whose `purpose` is `general`, and otherwise ask its
+user.
 
 ## 5. Status and head statements
 
@@ -439,7 +449,7 @@ Errors use Concise Problem Details (RFC 9290,
 | EDD metadata | `GET /.well-known/edd` | EDD keys and limits (JSON) |
 
 `{address}` is the whole digital address, for example
-`GET /ebw:zloeskxezkk6rcwjazemu3kv`. Signed objects state their own
+`GET /ebw:fkmfpgtms22itk5dq3wdpkcn`. Signed objects state their own
 validity, and MUST NOT be relied on outside it. For other responses,
 clients follow the HTTP caching headers the EDD sends.
 
@@ -506,13 +516,15 @@ sequenceDiagram
 
 ### 6.3 Lookup
 
-`GET /lookup/{type}/{value}` returns, for the digital address to which an
-existing identifier is bound (§4), its head operation in the submission
-that carried it and its head statement, or 404. The `value` is
-percent-encoded.
+`GET /lookup/{type}/{value}` returns, for each digital address to which
+an existing identifier is bound (§4), its head operation in the
+submission that carried it and its head statement, in order of
+registration; or 404 if there is none. The `value` is percent-encoded.
 
 ```cddl
-lookup-response = {
+lookup-response = [+ lookup-entry]      ; one per digital address
+
+lookup-entry = {
   "submission": bstr .cbor submission,  ; of the head operation
   "head": bstr .cbor head-statement,
 }
@@ -561,7 +573,6 @@ statement.
 | Seal certificate not listed by the RDS named in `rds`, or status operation not sealed by the owner's current RDS | 403 | `unauthorized-rds` |
 | Registry document breaks the rules for `status` (§3.2) | 422 | `invalid-status-change` |
 | `prev` is not the head and recovery does not apply | 409 | `stale-prev` |
-| Identifier bound to another digital address | 409 | `identifier-in-use` |
 | Digital address retired, merged or closed | 410 | `ended` |
 
 ### 6.6 EDD metadata
@@ -613,6 +624,7 @@ A create operation, in CBOR diagnostic notation (payload shown decoded):
     "credential_keys": [ { 1: 1, -1: 6, -2: h'3c01...c387' } ],
     "rds": "https://rds.example-provider.eu/scc-rds",
     "identifiers": [ { "type": "vat", "value": "DE123456789" } ],
+    "purpose": "general",
     "acceptance_policies": { "default": "any" },
     "status": "active",
     "signed_at": 1792224000
@@ -644,6 +656,13 @@ Complete examples are in [`examples/`](examples/): `create-op.diag`,
   requires. It cannot make any other change. Its seal on each status
   operation makes it accountable for the change, and the operation stays
   in the log.
+- **Several digital addresses.** Because one identifier may be bound to
+  several digital addresses, an RDS that wrongly vouches for an
+  identifier adds a digital address beside the owner's own rather than
+  displacing it. Each binding carries the seal of the RDS that vouched
+  for it, so a false binding is attributable to a qualified provider.
+  An owner SHOULD look up its own identifiers from time to time (§6.3)
+  and report digital addresses that are not its own.
 - **Privacy.** The registry document is visible to every RDS (§6), not
   to the public. It names the RDS, the identifiers and role
   names used in policies. It does not list

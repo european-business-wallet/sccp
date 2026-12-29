@@ -13,8 +13,8 @@ use scc::types::{Address, Consignment, EndpointRef};
 use scc::util::{now, random_bytes};
 use serde_bytes::ByteBuf;
 
-const A: &str = "ebw:zloeskxezkk6rcwjazemu3kv";
-const B: &str = "ebw:b6dfjgp65nghmp7glsnrbvq4";
+const A: &str = "ebw:fkmfpgtms22itk5dq3wdpkcn";
+const B: &str = "ebw:heotmsu3jvf2a27hrusfkh7s";
 
 fn sealer(name: &str) -> Sealer {
     let key = PrivateKey::generate_ed25519();

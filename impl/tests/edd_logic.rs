@@ -43,6 +43,7 @@ fn state(ukeys: &[PrivateKey], vat: &str) -> RegistryDocument {
         credential_keys: vec![PrivateKey::generate_ed25519().public()],
         rds: "https://rds.test/scc-rds".into(),
         identifiers: vec![Identifier { id_type: "vat".into(), value: vat.into() }],
+        purpose: "general".into(),
         acceptance_policies: pol,
         status: scc::types::OwnerStatus::Active,
         successor: None,
@@ -69,14 +70,21 @@ fn register_update_recover() {
     let (edd, trust) = edd(&p);
     let ukeys: Vec<PrivateKey> = (0..2).map(|_| PrivateKey::generate_ed25519()).collect();
     let (owner, create) = register(&edd, &trust, &p, &ukeys, "DE1");
-    // Same identifier for another digital address is refused.
+    // The same identifier may be bound to another digital address, with
+    // another purpose (§4).
     let rot2: Vec<PrivateKey> = (0..1).map(|_| PrivateKey::generate_ed25519()).collect();
-    let op2 = Operation::sign(OpBody::Create(state(&rot2, "DE1")), &rot2[0]);
+    let op2 = Operation::sign(OpBody::Create(RegistryDocument { purpose: "invoices".into(), ..state(&rot2, "DE1") }), &rot2[0]);
     let req2 = cbor::to_vec(&registry::RegistrationRequest {
         submission: serde_bytes::ByteBuf::from(sub(&p, &op2)),
     })
     .unwrap();
-    assert_eq!(edd.register(&req2).unwrap_err().ptype, "identifier-in-use");
+    let owner_inv = cbor::from_slice::<registry::RegistrationResponse>(&edd.register(&req2).unwrap()).unwrap().owner;
+    assert_ne!(owner_inv, owner);
+    let id1 = Identifier { id_type: "vat".into(), value: "DE1".into() };
+    let lr: registry::LookupResponse = cbor::from_slice(&edd.lookup("vat", "DE1").unwrap()).unwrap();
+    let found: Vec<(String, String)> =
+        lr.iter().map(|e| e.check(&id1, &trust, scc::util::now()).map(|(o, d, _)| (o, d.purpose)).unwrap()).collect();
+    assert_eq!(found, vec![(owner.clone(), "general".to_string()), (owner_inv.clone(), "invoices".to_string())]);
     // A second owner with another identifier.
     let ukeys2: Vec<PrivateKey> = (0..1).map(|_| PrivateKey::generate_ed25519()).collect();
     let (owner2, _) = register(&edd, &trust, &p, &ukeys2, "DE2");
@@ -96,15 +104,12 @@ fn register_update_recover() {
     let u_seal = Operation::sign(OpBody::Update { prev: u1.hash(), state: state(&ukeys, "DE1") }, &ukeys[1]);
     let e = edd.update(&owner, &sub(&rds(), &u_seal)).unwrap_err();
     assert_eq!((e.status, e.ptype), (403, "invalid-seal"));
-    // An identifier bound to the other owner.
-    let u_id = Operation::sign(OpBody::Update { prev: u1.hash(), state: state(&ukeys, "DE2") }, &ukeys[1]);
-    assert_eq!(edd.update(&owner, &sub(&p, &u_id)).unwrap_err().ptype, "identifier-in-use");
     // Lookup finds the owner, through its RDS-sealed head operation (§4).
     let lr: registry::LookupResponse = cbor::from_slice(&edd.lookup("vat", "DE2").unwrap()).unwrap();
     let id2 = Identifier { id_type: "vat".into(), value: "DE2".into() };
-    assert_eq!(lr.check(&id2, &trust, scc::util::now()).unwrap().0, owner2);
-    let id1 = Identifier { id_type: "vat".into(), value: "DE1".into() };
-    assert!(lr.check(&id1, &trust, scc::util::now()).is_err());
+    assert_eq!(lr.len(), 1);
+    assert_eq!(lr[0].check(&id2, &trust, scc::util::now()).unwrap().0, owner2);
+    assert!(lr[0].check(&id1, &trust, scc::util::now()).is_err());
     // Recovery with the higher-priority key overrides u1.
     let r = Operation::sign(OpBody::Update { prev: create.hash(), state: state(&ukeys, "DE1") }, &ukeys[0]);
     let h = HeadStatement::parse(&edd.update(&owner, &sub(&p, &r)).unwrap()).unwrap();
@@ -159,8 +164,11 @@ fn register_update_recover() {
     // The whole log audits.
     let log: Vec<registry::LogEntry> = cbor::from_slice(&edd.log(&owner, None).unwrap()).unwrap();
     assert_eq!(registry::audit_log(&owner, &log, &trust).unwrap().len(), 6);
-    // Closing released the identifier (§4); resolution still works.
-    assert_eq!(edd.lookup("vat", "DE1").unwrap_err().status, 404);
+    // Closing released the identifier (§4): only the other digital address
+    // is left. Resolution still works.
+    let lr: registry::LookupResponse = cbor::from_slice(&edd.lookup("vat", "DE1").unwrap()).unwrap();
+    assert_eq!(lr.len(), 1);
+    assert_eq!(lr[0].check(&id1, &trust, scc::util::now()).unwrap().0, owner_inv);
     let resp: registry::ResolutionResponse = cbor::from_slice(&edd.resolve(&owner).unwrap()).unwrap();
     assert_eq!(Operation::parse(&resp.operation).unwrap().hash(), d.hash());
 }

@@ -5,7 +5,7 @@ use crate::cbor;
 use crate::certs::TrustStore;
 use crate::credential::{StatusListToken, STATUS_INVALID, STATUS_VALID};
 use crate::registry::{
-    check_status_change, url_from_create, HeadStatement, HeadStatementBody, LogEntry, LookupResponse, OpBody,
+    check_status_change, url_from_create, HeadStatement, HeadStatementBody, LogEntry, LookupEntry, LookupResponse, OpBody,
     RegistrationRequest, RegistrationResponse, ResolutionResponse, ResolvedDocument, Sealer, StatusListRef, Submission,
 };
 use crate::types::Identifier;
@@ -156,32 +156,21 @@ impl Edd {
         (head, idx)
     }
 
-    /// Check that no identifier in `ids` is bound to a digital address other than
-    /// `owner` (§4): listed in its current registry document, with a status
-    /// that is not final.
-    fn check_identifiers(&self, st: &EddState, owner: &str, ids: &[Identifier]) -> PResult<()> {
-        for id in ids {
-            if let Some(other) = Self::bound_to(st, id).filter(|o| o.as_str() != owner) {
-                return Err(Problem::new(
-                    409,
-                    "identifier-in-use",
-                    format!("{}:{} is bound to {other}", id.id_type, id.value),
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    /// The digital address to which an identifier is bound (§4).
-    fn bound_to(st: &EddState, id: &Identifier) -> Option<String> {
-        st.owners
+    /// The digital addresses to which an identifier is bound (§4), in order
+    /// of registration.
+    fn bound_to(st: &EddState, id: &Identifier) -> Vec<String> {
+        let mut v: Vec<(usize, String)> = st
+            .owners
             .iter()
-            .find(|(_, rec)| !rec.ended() && rec.head().sub.op.body.document().identifiers.contains(id))
-            .map(|(o, _)| o.clone())
+            .filter(|(_, rec)| !rec.ended() && rec.head().sub.op.body.document().identifiers.contains(id))
+            .map(|(o, rec)| (rec.entries[0].head_idx, o.clone())) // status list entries are issued in order
+            .collect();
+        v.sort();
+        v.into_iter().map(|(_, o)| o).collect()
     }
 
     /// `POST /register` (§6.2). The RDS's seal vouches for the
-    /// identifiers (§4); the EDD checks that they are not bound elsewhere.
+    /// identifiers (§4).
     pub fn register(&self, body: &[u8]) -> PResult<Vec<u8>> {
         let req: RegistrationRequest =
             cbor::from_slice(body).map_err(|e| Problem::new(400, "malformed-operation", e.to_string()))?;
@@ -197,7 +186,6 @@ impl Edd {
         if st.owners.contains_key(&owner) {
             return Err(Problem::new(409, "stale-prev", format!("{owner} is already registered")));
         }
-        self.check_identifiers(&st, &owner, &state.identifiers)?;
         let (head, head_idx) = self.issue_head(&mut st, &owner, op.hash(), 1);
         let rec = RegistryRecord {
             entries: vec![Entry {
@@ -274,7 +262,6 @@ impl Edd {
             signer_index = i;
         }
         check_status_change(Some(&pstate), &op.body).map_err(|e| Problem::new(422, "invalid-status-change", e.to_string()))?;
-        self.check_identifiers(&st, owner, &op.body.document().identifiers)?;
         // The replaced head statement is no longer current (§5.3).
         st.status_list[rec.head().head_idx] = STATUS_INVALID;
         let seq = rec2.seq() + 1;
@@ -337,9 +324,18 @@ impl Edd {
     pub fn lookup(&self, id_type: &str, value: &str) -> PResult<Vec<u8>> {
         let st = self.state.lock().unwrap();
         let id = Identifier { id_type: id_type.into(), value: value.into() };
-        let owner = Self::bound_to(&st, &id).ok_or_else(|| Problem::not_found("identifier"))?;
-        let head = st.owners[&owner].head();
-        Ok(cbor::to_vec(&LookupResponse { submission: ByteBuf::from(head.sub.raw.clone()), head: ByteBuf::from(head.head.clone()) }).unwrap())
+        let owners = Self::bound_to(&st, &id);
+        if owners.is_empty() {
+            return Err(Problem::not_found("identifier"));
+        }
+        let resp: LookupResponse = owners
+            .iter()
+            .map(|o| {
+                let head = st.owners[o].head();
+                LookupEntry { submission: ByteBuf::from(head.sub.raw.clone()), head: ByteBuf::from(head.head.clone()) }
+            })
+            .collect();
+        Ok(cbor::to_vec(&resp).unwrap())
     }
 
     /// `GET /.well-known/edd` (§6.6).
@@ -422,23 +418,28 @@ impl EddClient {
             .ok_or_else(|| anyhow!("{owner} not found at the EDD"))
     }
 
-    /// Look up the digital address to which an identifier is bound, and check the
-    /// answer (§4): the RDS's seal, the identifier in the registry
-    /// document, and the head statement against the EDD status list.
-    pub async fn lookup(&self, id: &Identifier) -> Result<Option<String>> {
+    /// Look up the digital addresses to which an identifier is bound, and
+    /// check the answer (§4): the RDS's seal, the identifier in each
+    /// registry document, and each head statement against the EDD status
+    /// list. Returns each digital address with its purpose.
+    pub async fn lookup(&self, id: &Identifier) -> Result<Vec<(String, String)>> {
         let Some(body) = crate::net::get_cbor(
             &self.http,
             &format!("{}/lookup/{}/{}", self.base, id.id_type, crate::net::pct(&id.value)),
         )
         .await?
         else {
-            return Ok(None);
+            return Ok(vec![]);
         };
         let resp: LookupResponse = cbor::from_slice(&body)?;
         let t = now();
-        let (owner, _, head) = resp.check(id, &self.trust, t)?;
-        let raw = crate::net::get_bytes(&self.http, &head.body.status_list.uri).await?;
-        head.check_current(&crate::credential::StatusListToken::parse(&raw)?, &self.trust, t)?;
-        Ok(Some(owner))
+        let mut out = vec![];
+        for e in &resp {
+            let (owner, doc, head) = e.check(id, &self.trust, t)?;
+            let raw = crate::net::get_bytes(&self.http, &head.body.status_list.uri).await?;
+            head.check_current(&crate::credential::StatusListToken::parse(&raw)?, &self.trust, t)?;
+            out.push((owner, doc.purpose));
+        }
+        Ok(out)
     }
 }

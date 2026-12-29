@@ -36,6 +36,7 @@ fn owner_a_state() -> (RegistryDocument, Vec<PrivateKey>, PrivateKey) {
         credential_keys: vec![cred.public()],
         rds: "https://rds.example-provider.eu/scc-rds".into(),
         identifiers: vec![Identifier { id_type: "vat".into(), value: "DE123456789".into() }],
+        purpose: "general".into(),
         acceptance_policies: pol,
         status: scc::types::OwnerStatus::Active,
         successor: None,
@@ -94,7 +95,8 @@ fn head_statement_and_lookup_verify() {
     // A lookup of A's VAT number (01-discovery.md §4).
     let lr: registry::LookupResponse = cbor::from_slice(&ex("lookup-response.cbor")).unwrap();
     let vat = scc::types::Identifier { id_type: "vat".into(), value: "DE123456789".into() };
-    assert_eq!(lr.check(&vat, &trust, T0).unwrap().0, manifest_owner("A"));
+    assert_eq!(lr.len(), 1);
+    assert_eq!(lr[0].check(&vat, &trust, T0).unwrap().0, manifest_owner("A"));
     let sr: registry::ResolutionResponse = cbor::from_slice(&ex("resolution-response.cbor")).unwrap();
     registry::ResolvedDocument::from_response(&manifest_owner("A"), &sr, &trust, T0 + 1).unwrap();
     let req: registry::RegistrationRequest = cbor::from_slice(&ex("registration-request.cbor")).unwrap();

@@ -6,9 +6,10 @@
   {},
   << {
     "rds": "https://rds.example-provider.eu/scc-rds",
-    "prev": h'cadc492ae4ca95e88ac90648ca6d556991b834c16ec79bf8276d1324bdc908f7',
+    "prev": h'2a98579a6c96b489aba386ec37a84d32e2f9fab2d3c97a5d184dd369de546cab',
     "type": "update",
     "status": "active",
+    "purpose": "general",
     "signed_at": 1792306800,
     "identifiers": [
       {
@@ -43,5 +44,5 @@
       ]
     }
   } >>,
-  h'72396a62443a532557b9aa47320897e1d54826483f028c0cd797b4ecd89dd1acc35dbb3229be31453a4485ac42c9b740b5a880fcdfc4e538c4b637180ad3850f'
+  h'95ed2787c7f7e9236892c5c7f820d63141c6c79718725ba138d2babcf9c1e9e02b4878a214a771136019c96a96b539a068393f2b0370f29f5ab308dd996c9407'
 ]

@@ -31,6 +31,7 @@ fn owner() -> Owner {
         credential_keys: vec![cred_key.public()],
         rds: "https://rds.test/scc-rds".into(),
         identifiers: vec![],
+        purpose: "general".into(),
         acceptance_policies: pol,
         status: scc::types::OwnerStatus::Active,
         successor: None,

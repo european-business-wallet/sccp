@@ -21,6 +21,7 @@
             "prev": null,
             "type": "create",
             "status": "active",
+            "purpose": "general",
             "signed_at": 1792224000,
             "identifiers": [
               {
@@ -51,11 +52,11 @@
               "default": "any"
             }
           } >>,
-          h'c3e38828c11ffbc2769dd6a69e52e222d8940586d2b4b91312d7a98e3e1b64e8ae52b0932d565ab3e76c15c2921bc56229e155f1eaa597e98d6cd73a735d490b'
+          h'1f10774c59493f520234fa8bfa92fad194937be9d6c7b4fde5770f85b4d5730a6955900f951bcaaabcb45cb7b235f56e18bd9198b03d2164895f1c9d56db6806'
         ] >>,
         "submitted_at": 1792224000
       } >>,
-      h'50980a8f09665bb54044da81e47d4f761813870e7a8aa263b8bf4c741deb61bc30e58a3504d3bb27d92721f864f58811103eea8adcaaf7f403fa6757f20c3709'
+      h'e63adafc4608f879e68496ddc63866607d190649625f29ee1fb1120380a89b790ca456b57f742810e73041f262f367a2d5eb232ab9fe3da356257febdc54e40b'
     ] >>,
     "received_at": 1792224010
   },
@@ -78,9 +79,10 @@
           {},
           << {
             "rds": "https://rds.example-provider.eu/scc-rds",
-            "prev": h'cadc492ae4ca95e88ac90648ca6d556991b834c16ec79bf8276d1324bdc908f7',
+            "prev": h'2a98579a6c96b489aba386ec37a84d32e2f9fab2d3c97a5d184dd369de546cab',
             "type": "update",
             "status": "active",
+            "purpose": "general",
             "signed_at": 1792306800,
             "identifiers": [
               {
@@ -115,11 +117,11 @@
               ]
             }
           } >>,
-          h'72396a62443a532557b9aa47320897e1d54826483f028c0cd797b4ecd89dd1acc35dbb3229be31453a4485ac42c9b740b5a880fcdfc4e538c4b637180ad3850f'
+          h'95ed2787c7f7e9236892c5c7f820d63141c6c79718725ba138d2babcf9c1e9e02b4878a214a771136019c96a96b539a068393f2b0370f29f5ab308dd996c9407'
         ] >>,
         "submitted_at": 1792306800
       } >>,
-      h'dd2fcf4925e2d91fd1a463d68dea9102f5bdb8ae8ee3f2c5c37317d72851171d50035a9afe1f2c03fa4d956caf27ccd057ab47835b5c24449ce6997548228a03'
+      h'7f721176fcd4d43a87a5a063a4d37879798904e596b93861ccf7f120f6cf6edc573cd20e632ed99cb9b4835ee00418bde218b93eb75fbc21c7505531e5191301'
     ] >>,
     "received_at": 1792306810
   }

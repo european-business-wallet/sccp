@@ -86,6 +86,7 @@ def owner(label, rds, identifiers, policies):
         "credential_keys": [cose_key(cred)],
         "rds": rds,
         "identifiers": identifiers,
+        "purpose": "general",
         "acceptance_policies": policies,
         "status": "active",
         "signed_at": T0 - 86400,
@@ -158,9 +159,10 @@ sub_create = submission(A["create"], T0 - 86400)
 sub_update = submission(update_op, T0 - 3600)
 write("submission", sub_update, "submission")
 write("registration-request", dcbor({"submission": sub_create}), "registration-request")
-# A lookup of A's VAT number (01 §4, §6.3): A's head operation, in the
-# submission sealed by A's RDS, with its head statement.
-write("lookup-response", dcbor({"submission": sub_update, "head": head_a}), "lookup-response")
+# A lookup of A's VAT number (01 §4, §6.3): one digital address, A's, with
+# its head operation in the submission sealed by A's RDS and its head
+# statement.
+write("lookup-response", dcbor([{"submission": sub_update, "head": head_a}]), "lookup-response")
 write("resolution-response", dcbor({"operation": update_op, "head": head_a}), "resolution-response")
 write("log", dcbor([
     {"submission": sub_create, "received_at": T0 - 86390, "overridden": False},

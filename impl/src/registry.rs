@@ -18,6 +18,8 @@ pub struct RegistryDocument {
     /// The home RDS's URL (§3.2).
     pub rds: String,
     pub identifiers: Vec<Identifier>,
+    /// What this digital address is used for (§3.2).
+    pub purpose: String,
     pub acceptance_policies: BTreeMap<String, AcceptancePolicy>,
     pub status: OwnerStatus,
     /// For `merged`, the digital address of the successor (§3.2).
@@ -50,6 +52,9 @@ impl RegistryDocument {
         }
         if !self.rds.starts_with("https://") || self.rds.len() <= 8 {
             bail!("rds must be an https URL");
+        }
+        if self.purpose.is_empty() || self.purpose.len() > 64 {
+            bail!("purpose must have 1 to 64 characters");
         }
         if !self.acceptance_policies.contains_key("default") {
             bail!("acceptance_policies must have a default entry");
@@ -123,6 +128,8 @@ struct OpBodyWire {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     identifiers: Option<Vec<Identifier>>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    purpose: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
     acceptance_policies: Option<BTreeMap<String, AcceptancePolicy>>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     status: Option<OwnerStatus>,
@@ -171,6 +178,7 @@ impl OpBody {
             credential_keys: None,
             rds: None,
             identifiers: None,
+            purpose: None,
             acceptance_policies: None,
             status: None,
             successor: None,
@@ -181,6 +189,7 @@ impl OpBody {
         w.credential_keys = Some(s.credential_keys.clone());
         w.rds = Some(s.rds.clone());
         w.identifiers = Some(s.identifiers.clone());
+        w.purpose = Some(s.purpose.clone());
         w.acceptance_policies = Some(s.acceptance_policies.clone());
         w.status = Some(s.status);
         w.successor = s.successor.clone();
@@ -195,6 +204,7 @@ impl OpBody {
                 credential_keys: w.credential_keys.clone().ok_or_else(|| anyhow!("missing credential_keys"))?,
                 rds: w.rds.clone().ok_or_else(|| anyhow!("missing rds"))?,
                 identifiers: w.identifiers.clone().ok_or_else(|| anyhow!("missing identifiers"))?,
+                purpose: w.purpose.clone().ok_or_else(|| anyhow!("missing purpose"))?,
                 acceptance_policies: w
                     .acceptance_policies
                     .clone()
@@ -428,18 +438,21 @@ pub struct RegistrationRequest {
     pub submission: ByteBuf,
 }
 
-/// The answer to a lookup (§4, §6.3): the head operation of the digital address
-/// to which an identifier is bound, in its submission, with its head
-/// statement.
+/// The answer to a lookup (§4, §6.3): for each digital address to which an
+/// identifier is bound, its head operation in its submission, with its
+/// head statement.
+pub type LookupResponse = Vec<LookupEntry>;
+
+/// One digital address in a lookup response (§6.3).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct LookupResponse {
+pub struct LookupEntry {
     pub submission: ByteBuf,
     pub head: ByteBuf,
 }
 
-impl LookupResponse {
-    /// Check a lookup response for `id` (§4 steps 2 to 4) as of `t`, and
+impl LookupEntry {
+    /// Check a lookup entry for `id` (§4 steps 2 to 4) as of `t`, and
     /// return the digital address, its registry document and the head statement.
     /// The caller checks the head statement against the EDD status list
     /// (step 1).

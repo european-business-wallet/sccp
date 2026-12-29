@@ -194,7 +194,7 @@ Example:
 
 ```json
 {"jsonrpc": "2.0", "id": "c1", "method": "scc.connect",
- "params": {"versions": ["scc/1"], "owner": "ebw:zloeskxezkk6rcwjazemu3kv",
+ "params": {"versions": ["scc/1"], "owner": "ebw:fkmfpgtms22itk5dq3wdpkcn",
             "subject": "Kq7vT2mXr9Lp"}}
 
 {"jsonrpc": "2.0", "id": "c1",
@@ -285,7 +285,7 @@ the address is served by another RDS, its home RDS calls
 
 ```json
 {"jsonrpc": "2.0", "id": "k2", "method": "scc.keypackage.get",
- "params": {"address": {"owner": "ebw:b6dfjgp65nghmp7glsnrbvq4", "role": "invoices"},
+ "params": {"address": {"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "role": "invoices"},
             "cipher_suite": 1}}
 
 {"jsonrpc": "2.0", "id": "k2",
@@ -339,8 +339,8 @@ The sender submits a message with `wmp.message.deliver`:
    "message": "AAEAAgAQXA6a...",
    "meta": {
      "message_id": "AZLxo7bWdsSRiMFmJqsa8g",
-     "from": {"owner": "ebw:zloeskxezkk6rcwjazemu3kv", "role": "purchasing"},
-     "to": {"owner": "ebw:b6dfjgp65nghmp7glsnrbvq4", "role": "invoices"},
+     "from": {"owner": "ebw:fkmfpgtms22itk5dq3wdpkcn", "role": "purchasing"},
+     "to": {"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "role": "invoices"},
      "sent_at": 1792310460,
      "expires_at": 1793520060,
      "consignment": "consented"
@@ -787,7 +787,7 @@ since registered or been revoked. The answering RDS chooses the period.
 
 ```json
 {"jsonrpc": "2.0", "id": "f1", "method": "scc.rds.subjects",
- "params": {"address": {"owner": "ebw:b6dfjgp65nghmp7glsnrbvq4", "role": "invoices"},
+ "params": {"address": {"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "role": "invoices"},
             "cipher_suite": 1}}
 
 {"jsonrpc": "2.0", "id": "f1",

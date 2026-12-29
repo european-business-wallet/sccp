@@ -90,7 +90,7 @@ Key Thumbprint of the credential key.
   << { 1: -8, 4: h'a1b2...c3' } >>,
   {},
   << {
-    1: "ebw:zloeskxezkk6rcwjazemu3kv",
+    1: "ebw:fkmfpgtms22itk5dq3wdpkcn",
     2: "Kq7vT2mXr9Lp",
     4: 1794902400,
     5: 1792310400,
