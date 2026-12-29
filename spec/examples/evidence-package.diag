@@ -215,15 +215,19 @@
                     "plaintext_hash": h'3d94d4bb53dcd66974cb55333e5fc57b1709bf235ed2128dbb380cdf4b3f640c'
                   },
                   "subject": "Kq7vT2mXr9Lp",
+                  "capacity": {
+                    "role": "purchasing-manager",
+                    "mandate": "Purchasing authority up to EUR 10000"
+                  },
                   "signed_at": 1792310460,
                   "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
                 } >>,
-                h'6a5b84802d0846150b9816c866713cbdb258b471c60e3567c3e72af1d6cf5631c8d815e464720e6298fba3f80919fafbabe92c6ae76729ddeed1ba097837170f'
+                h'6b8436f0242b2c1cd0ed940868e09736e4566b95fc50fb0df71a08535610bb5445ed2915bab2eb125556431c72853dadc84ad0e73618a81b1d55a26f1506dc03'
               ] >>
             } >>,
-            h'10a71ada2d6386e6fae80acc19eee122a17fefca705cb4ef90137723d2649a02bae6495f44fb7ec938df13cd6b625aedb7d8d61e4defdf0895f51e3d3d4c5e0c'
+            h'8013415bd781d10fe31307035ea9b28d5d5476aeeb5956f10cba9972acd1c9637b74db504f1c6dd3985046a71943edcd3e3e5526820b645bee1b067876371d0e'
           ] >>,
-          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a464a2c0e47dd678c620534465951150e8e1f58c870e5d3cd5fa8fa1d01fe43f8'
+          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a3a5168649562280536ba44cc92652264b13ca6c6aaf342a9cb174267295918c0'
         ],
         [
           << [
@@ -241,7 +245,7 @@
               },
               "peer": "https://rds.example-provider.eu/scc-rds",
               "prev": [
-                h'464a2c0e47dd678c620534465951150e8e1f58c870e5d3cd5fa8fa1d01fe43f8'
+                h'3a5168649562280536ba44cc92652264b13ca6c6aaf342a9cb174267295918c0'
               ],
               "event": "http://uri.etsi.org/19522/Event/RelayAcceptance",
               "heads": [
@@ -349,9 +353,9 @@
                 }
               }
             } >>,
-            h'c61622882e51e3e095f647fa766fd2959ffbe7021ea6c3ff4a5d3db16fb9bc9d591e170bc16f72bcade90057c26fae69fd0fa0a8194bb806ede67a2006242601'
+            h'b64e2e87f903a1fb536ce0082292827eeab143d0c27bd66c5b497e2e2a41d42c423fd0b682ddafd60ffceed6f581373dfbc610dcac04c63ac0e5b47625f74b04'
           ] >>,
-          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a722fa1766cb317078faaa43b18aada1925e1509af7d19fbe6fd6102cd83904ea'
+          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a236333f34d5e99edefded9a3593b6ee2f65ebf0975bc2b85123f1b6c0a9472a6'
         ],
         [
           << [
@@ -368,7 +372,7 @@
                 "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
               },
               "prev": [
-                h'722fa1766cb317078faaa43b18aada1925e1509af7d19fbe6fd6102cd83904ea'
+                h'236333f34d5e99edefded9a3593b6ee2f65ebf0975bc2b85123f1b6c0a9472a6'
               ],
               "event": "http://uri.etsi.org/19522/Event/NotificationForAcceptance",
               "heads": [
@@ -477,9 +481,9 @@
                 }
               }
             } >>,
-            h'f95fd8eb5cdd8f3e5192e3f2ee142123697574f737e211a4e7faab19f054a72b7546f33a619e1cd55b1bfa69f72fb1c9e158f572ca10da4e38d5a5b3168edb0d'
+            h'936d89be9b460a2a0f55314b85a58bdc4ca0495c7b039315f4c4b013d38dc87d8811c064cc6d4d0e2908996753cb1ea7cdcf34ec3375f5acd1ef2d621c1ed809'
           ] >>,
-          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a3e8304ffe7527d43c14d416e051950bfcfb2f3a4e0c3c3091ef7411bacdd92a0'
+          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a96374012c47cc54d82e301769fd14bc0e6b9910afa0bd179f09f84766288e8df'
         ],
         [
           << [
@@ -496,7 +500,7 @@
                 "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
               },
               "prev": [
-                h'3e8304ffe7527d43c14d416e051950bfcfb2f3a4e0c3c3091ef7411bacdd92a0'
+                h'96374012c47cc54d82e301769fd14bc0e6b9910afa0bd179f09f84766288e8df'
               ],
               "event": "http://uri.etsi.org/19522/Event/NotificationDelivered",
               "heads": [
@@ -629,9 +633,9 @@
                 }
               }
             } >>,
-            h'cc458ff9d6b7578ad65c20a5a1d0563565f045029ae1e627b6b25085e1aede2cc181092b64df8fee23917292b27ed22f668472678bbd703457e1ed2cdfc4d707'
+            h'02c45735302efd7b3d5c4add034596070833420ff8e2846988c646000be32362f618cd09c23917dfccccf0c330019bfe110881151577a29592049cb0b36e2e01'
           ] >>,
-          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a3d6e94aa8c4afa39b6f55810809282ad410bc3683dc3803eef7c7c2986667018'
+          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a8201983f1014f7a97c9bca69e956137391d124a6ce1d71cfc4451f81fe196e03'
         ],
         [
           << [
@@ -648,7 +652,7 @@
                 "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
               },
               "prev": [
-                h'3d6e94aa8c4afa39b6f55810809282ad410bc3683dc3803eef7c7c2986667018'
+                h'8201983f1014f7a97c9bca69e956137391d124a6ce1d71cfc4451f81fe196e03'
               ],
               "event": "http://uri.etsi.org/19522/Event/ConsignmentAcceptance",
               "heads": [
@@ -893,9 +897,9 @@
                 }
               }
             } >>,
-            h'cd11ca92815e8bdfccbaf68adbb61cd9e16ae1495070bbf39cb3bee3e1c0ef2687955ab308d07fe7224396181d0e39f817f2d2e67035aa455f74c92599755400'
+            h'f2a59da9e5419233de982b2dae2935affa3ef432f05168f124084828f787ff35ab347c36e32c4fc4fa8317b0b62e233841c85b37a21df0c399939b366c8ec90a'
           ] >>,
-          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a25e4cf931b24ebd828a8c36abed46db2263dce03cd4c3cddd17a16117210626a'
+          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3ac3c8ddb492cf96d1c7a1c243150e7ab974ec9df570ed8a8667a76a7c9b6c092e'
         ],
         [
           << [
@@ -912,7 +916,7 @@
                 "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
               },
               "prev": [
-                h'25e4cf931b24ebd828a8c36abed46db2263dce03cd4c3cddd17a16117210626a'
+                h'c3c8ddb492cf96d1c7a1c243150e7ab974ec9df570ed8a8667a76a7c9b6c092e'
               ],
               "event": "http://uri.etsi.org/19522/Event/ContentConsignment",
               "heads": [
@@ -1020,9 +1024,9 @@
                 }
               }
             } >>,
-            h'eaa85bd3c071f75e4f609df49071129628e2fa2e942c256c799587a684766e0590448eaeac4dae021a195b5c3384c60fb4cbfc610b6fd03f1ad8b453a5a3ad09'
+            h'ddf0647bf6cc8d0b87dc2a8e1bf386bf0aed53750f37799c002d6226a738b91ffa1e7bc5fea57015ed3d72b565f231a88a2a3c215c85c1b0043fb871d5eae30b'
           ] >>,
-          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a120843cbe57c2792dab365c185d5c06ae2cba2f62f1e782d282cc27b843a1be6'
+          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a56babee078994bd8b98e9c9d610750d6e91687f5910ce7e067a862e3c6f885e8'
         ],
         [
           << [
@@ -1039,7 +1043,7 @@
                 "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
               },
               "prev": [
-                h'120843cbe57c2792dab365c185d5c06ae2cba2f62f1e782d282cc27b843a1be6'
+                h'56babee078994bd8b98e9c9d610750d6e91687f5910ce7e067a862e3c6f885e8'
               ],
               "event": "http://uri.etsi.org/19522/Event/ContentHandover",
               "heads": [
@@ -1248,15 +1252,15 @@
                 }
               }
             } >>,
-            h'5e8c9551a38030491b97db02ff349d646ee5de7938e298f21eb2f1f6f733f88a2f8ac76ccf327b1701568254ee238f5aa3ba4431b0384955fd5497de64690e03'
+            h'cd148ecbaf332d2cc8c88ec2a85c6cb0911476135f328fe213dbe1aeea27f2f0510f8289d806d0f3ce0d9293773d9c1ba816735e0ba41a145576f8a979bc7803'
           ] >>,
-          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3ae02c1071f8ec17b627c31e9366a26958ed8f455291029dc0a1324b4e751494ef'
+          h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3ab9cf385fc38511b0d66ad278a04bf57fe15f9f7c53bfa8d7e3c2f243f89d0302'
         ]
       ],
       "message_id": h'b526aef1a341cfe6e5c377ed4c222888',
       "composed_at": 1792311460
     } >>,
-    h'57028aab09e12e2f3337c578398e6c320f9476c11bfa6958c1579f53df86298a422da4dfad4039113b478c31266d42995fe24a4bca7211c8a626c7dc3c9d8a0c'
+    h'709ac612938dc9664c3a82f0444b792b197086f39891aa4baddb33d99798aec4651b24e98a3b39becd34d0056510f01dd84fda9095d4d4e96e12727de9fd810a'
   ] >>,
-  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a41b50c4edde8dab1c5c9e262049a5f0b91da3b1d89e8df7df0908656e97e5ca2'
+  h'44454d4f2d504c414345484f4c4445522d524643333136312d544f4b454e3a55da0259191ab5fa8dcc1e7c40e5fee983e48bee50bf85506280e28c7e6bc92e'
 ]

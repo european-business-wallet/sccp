@@ -123,7 +123,7 @@ impl Rds {
         });
         let handovers = if x.handovers {
             let mut h: Vec<Handover> = m.handovers.values().cloned().collect();
-            h.sort_by_key(|h| (h.transferred_at, h.subject.clone()));
+            h.sort_by_key(|h| (h.transferred_at.or(h.acknowledged_at), h.subject.clone()));
             if h.is_empty() { None } else { Some(h) }
         } else {
             None
@@ -428,6 +428,7 @@ impl Rds {
             handovers: Default::default(),
             reports: vec![],
             consigned: false,
+            offered: Default::default(),
             consent: None,
         }
     }
@@ -777,22 +778,46 @@ impl Rds {
         let m = st.messages.get_mut(mid).unwrap();
         m.consigned = true;
         m.recipients = recips.iter().map(|r| r.0.clone()).collect();
-        let p = DeliverParams {
+        let p = deliver_params(m);
+        let offer = crate::delivery::OfferParams {
+            seq: 0,
             session_id: m.session_id.clone(),
-            message: m.envelope.clone(),
             meta: m.meta.clone(),
-            plaintext_hash: m.plaintext_hash.clone(),
+            epoch: m.epoch,
+            envelope_hash: m.envelope_hash.clone(),
+            size: m.envelope.len() as u64,
             epoch_authenticator: m.epoch_authenticator.clone(),
-            statement: None,
-            submission_evidence: None,
-            relayed_at: None,
-            seq: None,
         };
         for (sub, _) in recips {
-            self.enqueue(st, &ep_key(&to_owner, &sub), "wmp.message.deliver", rpc::to_value(&p));
+            let k = ep_key(&to_owner, &sub);
+            // An endpoint that asked for it is offered the message first
+            // (§7.3.1); the others get it at once.
+            if st.endpoints.get(&k).is_some_and(|e| e.epoch_check) {
+                st.messages.get_mut(mid).unwrap().offered.insert(sub.clone());
+                self.enqueue(st, &k, "scc.message.offer", rpc::to_value(&offer));
+            } else {
+                self.enqueue(st, &k, "wmp.message.deliver", rpc::to_value(&p));
+            }
         }
         self.distribute(st, mid, &d1);
         Ok(())
+    }
+
+    /// `scc.message.take` (§7.3.1): an endpoint that was offered a message
+    /// agrees with the sender's epoch authenticator and takes it. Returns
+    /// whether the message was queued for it.
+    pub async fn take_offer(self: &Arc<Self>, caller: &EpKey, mid: &[u8]) -> RpcResult<bool> {
+        let mut st = self.st.lock().await;
+        let m = st.messages.get(mid).ok_or_else(|| RpcError::params("unknown message"))?;
+        if !m.offered.contains(&caller.1) || m.meta.to.owner != caller.0 {
+            return Err(RpcError::params("message was not offered to the caller"));
+        }
+        if m.terminal.is_some() {
+            return Ok(false);
+        }
+        let p = deliver_params(m);
+        self.enqueue(&mut st, caller, "wmp.message.deliver", rpc::to_value(&p));
+        Ok(true)
     }
 
     async fn notify_for_acceptance(self: &Arc<Self>, st: &mut State, mid: &[u8]) -> RpcResult<()> {
@@ -837,12 +862,13 @@ impl Rds {
             }
             match method.as_str() {
                 "wmp.message.deliver" if m.recipients.contains(&caller.1) => {
-                    m.handovers.entry(caller.1.clone()).or_insert(Handover {
+                    let h = m.handovers.entry(caller.1.clone()).or_insert(Handover {
                         subject: caller.1.clone(),
-                        transferred_at: t,
+                        transferred_at: None,
                         acknowledged_at: None,
                         result: None,
                     });
+                    h.transferred_at.get_or_insert(t);
                 }
                 "scc.consent.request" => {
                     let first = m.consent.as_ref().map(|c| !c.c6).unwrap_or(false);
@@ -909,7 +935,7 @@ impl Rds {
         if m.terminal.is_some() {
             return Ok(None);
         }
-        let h = m.handovers.entry(caller.1.clone()).or_insert(Handover { subject: caller.1.clone(), transferred_at: t, acknowledged_at: None, result: None });
+        let h = m.handovers.entry(caller.1.clone()).or_insert(Handover { subject: caller.1.clone(), transferred_at: None, acknowledged_at: None, result: None });
         h.acknowledged_at = Some(t);
         h.result = Some(r.result.as_str().into());
         let art = if success {
@@ -1032,7 +1058,7 @@ impl Rds {
         Ok(Some(a.raw))
     }
 
-    // ---- Expiry (§7.3, §7.4) ----
+    // ---- Expiry and the report limit (§7.3, §7.4) ----
 
     pub async fn expire(self: &Arc<Self>) {
         let mut st = self.st.lock().await;
@@ -1040,7 +1066,14 @@ impl Rds {
         let due: Vec<Vec<u8>> = st
             .messages
             .iter()
-            .filter(|(_, m)| m.recv_local && m.terminal.is_none() && m.meta.expires_at <= t && !m.evidence.is_empty())
+            .filter(|(_, m)| m.recv_local && m.terminal.is_none() && !m.evidence.is_empty())
+            .filter(|(_, m)| {
+                // The message ends at `expires_at`, or once the report limit
+                // after the first transfer passes without a successful
+                // handover (§7.3).
+                let first = m.handovers.values().filter_map(|h| h.transferred_at).min();
+                m.meta.expires_at <= t || first.is_some_and(|f| f + self.cfg.report_limit <= t)
+            })
             .map(|(k, _)| k.clone())
             .collect();
         for mid in due {
@@ -1114,4 +1147,19 @@ impl Rds {
 /// (doc 5 §3.2).
 fn header_epoch(p: &DeliverParams) -> u64 {
     crate::mls::parse_mls_message(&p.message).ok().and_then(|m| m.epoch()).unwrap_or(0)
+}
+
+/// The consignment notification for a message (§7.3).
+fn deliver_params(m: &super::Msg) -> DeliverParams {
+    DeliverParams {
+        session_id: m.session_id.clone(),
+        message: m.envelope.clone(),
+        meta: m.meta.clone(),
+        plaintext_hash: m.plaintext_hash.clone(),
+        epoch_authenticator: m.epoch_authenticator.clone(),
+        statement: None,
+        submission_evidence: None,
+        relayed_at: None,
+        seq: None,
+    }
 }

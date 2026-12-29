@@ -253,7 +253,18 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
             // §7.2 step 5: the sender's submission statement.
             let checked = item.body.check_submission_statement().and_then(|st| {
                 check_statement_credential(inputs, item, &st.credential, st.body.signed_at)?;
-                Ok(format!("signed by {}/{} at {}; states the message and epoch authenticator in {}", st.body.owner, st.body.subject, fmt_time(st.body.signed_at), item.event.code()))
+                let mut d = format!("signed by {}/{} at {}; states the message and epoch authenticator in {}", st.body.owner, st.body.subject, fmt_time(st.body.signed_at), item.event.code());
+                // The capacity in which the sender acted (05 §3.8).
+                if let Some(c) = &st.body.capacity {
+                    d.push_str(&format!("; acting as {}", c.role));
+                    if let Some(m) = &c.mandate {
+                        d.push_str(&format!(" under {m}"));
+                    }
+                    if let Some(a) = &c.attestation {
+                        d.push_str(&format!(" (attestation of {} bytes, not checked)", a.len()));
+                    }
+                }
+                Ok(d)
             });
             if let Err(e) = &checked {
                 problems.push(format!("submission statement: {e:#}"));
@@ -421,7 +432,7 @@ fn verify_inner(inputs: &Inputs, r: &mut Report) -> Result<()> {
                     let why = t.body.reason.as_ref().and_then(|x| x.scc.clone()).unwrap_or_default();
                     r.summary.push(format!("outcome: HANDOVER FAILED (E.2, {why})"));
                     if reports.is_empty() {
-                        r.add("§7.3", "recipient reports", Status::Incomplete, "E.2 without reports: decryptability cannot be shown (§8 Silence)");
+                        r.add("§7.3", "recipient reports", Status::Incomplete, "E.2 without reports: the recipient stayed silent, so the message was not delivered (§8 Silence)");
                     } else {
                         let agree = reports.iter().any(|rep| agrees(rep.body.result));
                         r.add("§7.3", "dispute type", Status::Ok, if agree { "decrypt-failed or mismatch: message-key dispute (§7.4)" } else { "invalid-epoch or join-failure: group-state dispute (§7.5)" });

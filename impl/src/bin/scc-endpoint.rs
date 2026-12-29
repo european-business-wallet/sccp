@@ -80,6 +80,17 @@ enum Cmd {
         /// Write the message ID to this file.
         #[arg(long)]
         id_out: Option<PathBuf>,
+        /// The capacity in which the sender acts, stated in the submission
+        /// statement (05-evidence.md §3.8), e.g. managing-director.
+        #[arg(long)]
+        capacity: Option<String>,
+        /// The mandate behind the capacity (free text or a reference).
+        #[arg(long, requires = "capacity")]
+        mandate: Option<String>,
+        /// A file holding an attestation of the capacity, such as a
+        /// representation EAA, carried as is.
+        #[arg(long, requires = "capacity")]
+        capacity_attestation: Option<PathBuf>,
     },
     /// Process queued handshakes, messages, consent requests and evidence.
     Sync {
@@ -106,6 +117,10 @@ enum Cmd {
         /// recipient would (`none` to stop).
         #[arg(long)]
         false_report: Option<String>,
+        /// Ask for each message to be offered before transfer, to check
+        /// the epoch authenticator first (04-delivery.md §7.3.1): on or off.
+        #[arg(long)]
+        epoch_check: Option<String>,
     },
     /// Write a verification bundle for a message.
     Export {
@@ -268,7 +283,7 @@ async fn main() -> Result<()> {
             let me = e.me()?;
             println!("registered {}/{} at {} (KeyPackages: {:?})", me.owner, me.subject, c.rds, pool.available);
         }
-        Cmd::Send { dir, from_role, to, body, body_file, content_type, subject, consignment, ttl, id_out } => {
+        Cmd::Send { dir, from_role, to, body, body_file, content_type, subject, consignment, ttl, id_out, capacity, mandate, capacity_attestation } => {
             let mut e = Endpoint::open(&dir, trust(&cli.trust)?)?;
             let to = Address::parse(&to)?;
             let body = match (body, body_file) {
@@ -282,7 +297,15 @@ async fn main() -> Result<()> {
                 _ => bail!("consignment must be basic or consented"),
             };
             let mut c = e.connect().await?;
-            let (mid, code) = e.send(&mut c, &from_role, &to, body, &content_type, subject, consignment, ttl).await?;
+            let capacity = match capacity {
+                Some(role) => Some(scc::evidence::Capacity {
+                    role,
+                    mandate,
+                    attestation: capacity_attestation.map(|f| scc::util::read_file(&f)).transpose()?.map(serde_bytes::ByteBuf::from),
+                }),
+                None => None,
+            };
+            let (mid, code) = e.send(&mut c, &from_role, &to, body, &content_type, subject, consignment, ttl, capacity).await?;
             if let Some(p) = id_out {
                 scc::util::write_file(p, b64u(&mid))?;
             }
@@ -310,7 +333,7 @@ async fn main() -> Result<()> {
                 );
             }
         }
-        Cmd::Configure { dir, consent, false_report } => {
+        Cmd::Configure { dir, consent, false_report, epoch_check } => {
             let mut cfg: scc::endpoint::EndpointConfig = scc::util::read_json(dir.join("endpoint.json"))?;
             if let Some(c) = consent {
                 cfg.consent = c;
@@ -320,6 +343,12 @@ async fn main() -> Result<()> {
                 Some("none") => cfg.false_report = None,
                 Some(x @ ("decrypt-failed" | "invalid-epoch" | "silent")) => cfg.false_report = Some(x.into()),
                 Some(x) => bail!("--false-report must be decrypt-failed, invalid-epoch, silent or none, not {x}"),
+            }
+            match epoch_check.as_deref() {
+                None => {}
+                Some("on") => cfg.epoch_check = true,
+                Some("off") => cfg.epoch_check = false,
+                Some(x) => bail!("--epoch-check must be on or off, not {x}"),
             }
             scc::util::write_json(dir.join("endpoint.json"), &cfg)?;
         }

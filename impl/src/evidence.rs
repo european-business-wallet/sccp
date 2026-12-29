@@ -197,7 +197,10 @@ impl Assurance {
 #[serde(deny_unknown_fields)]
 pub struct Handover {
     pub subject: String,
-    pub transferred_at: u64,
+    /// Absent if the endpoint reported on an offer, before any transfer
+    /// (doc 4 §7.3.1).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub transferred_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub acknowledged_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -509,6 +512,22 @@ pub struct SubmissionStatement {
     pub owner: String,
     pub subject: String,
     pub signed_at: u64,
+    /// The capacity in which the sender acts (§3.8).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub capacity: Option<Capacity>,
+}
+
+/// The capacity in which a sender acts for its organisation (§3.8): its
+/// role or mandate, optionally backed by an attestation such as a
+/// representation EAA, which SCC carries without interpreting.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capacity {
+    pub role: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub mandate: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub attestation: Option<ByteBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

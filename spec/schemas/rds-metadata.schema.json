@@ -14,6 +14,7 @@
     "max_ttl",
     "session_idle_limit",
     "max_clock_skew",
+    "report_limit",
     "expiry",
     "scheduled_delivery",
     "assurance",
@@ -112,6 +113,11 @@
     "max_clock_skew": {
       "type": "integer",
       "minimum": 0
+    },
+    "report_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Seconds after the first transfer by which a decryption report must arrive (04-delivery.md \u00a77.3). Set by the channel's policy: 600 for scc/1."
     },
     "expiry": {
       "const": true

@@ -212,7 +212,7 @@ fn produced_objects_match_cddl() {
         peer: Some("rds-a.test".into()),
         prev: Some(vec![ByteBuf::from(vec![9; 32])]),
         endpoint: Some(EndpointRef { owner: B.into(), subject: "Bx4nW8sYt2Qe".into() }),
-        handovers: Some(vec![Handover { subject: "Bx4nW8sYt2Qe".into(), transferred_at: t, acknowledged_at: Some(t), result: Some("match".into()) }]),
+        handovers: Some(vec![Handover { subject: "Bx4nW8sYt2Qe".into(), transferred_at: Some(t), acknowledged_at: Some(t), result: Some("match".into()) }]),
         decisions: Some(vec![ByteBuf::from(decision)]),
         reports: Some(vec![ByteBuf::from(report)]),
         eligible_holders: Some(2),

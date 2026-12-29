@@ -27,6 +27,7 @@
   "max_ttl": 2592000,
   "session_idle_limit": 31536000,
   "max_clock_skew": 300,
+  "report_limit": 600,
   "expiry": true,
   "scheduled_delivery": false,
   "assurance": {

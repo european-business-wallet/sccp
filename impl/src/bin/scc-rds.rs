@@ -55,6 +55,11 @@ enum Cmd {
         reservation_ttl: u64,
         #[arg(long, default_value_t = 30)]
         subjects_ttl: u64,
+        /// Seconds after the first transfer by which a decryption report
+        /// must arrive (04-delivery.md §7.3). The channel sets 600; the
+        /// demo uses less.
+        #[arg(long, default_value_t = scc::delivery::REPORT_LIMIT)]
+        report_limit: u64,
         /// Accept only basic consignment.
         #[arg(long)]
         basic_only: bool,
@@ -111,7 +116,7 @@ async fn main() -> Result<()> {
             scc::certs::init_sealer(&dir, "tsa", &format!("{name} timestamping"), &org)?;
             println!("RDS seal and TSA keys written to {}", dir.display());
         }
-        Cmd::Serve { dir, name, listen, url, edd, trust, tls_cert, tls_key, max_ttl, max_clock_skew, reservation_ttl, subjects_ttl, basic_only } => {
+        Cmd::Serve { dir, name, listen, url, edd, trust, tls_cert, tls_key, max_ttl, max_clock_skew, reservation_ttl, subjects_ttl, report_limit, basic_only } => {
             let sealer = EvidenceSealer { seal: scc::certs::load_sealer(&dir, "seal")?, tsa: scc::certs::load_sealer(&dir, "tsa")? };
             let trust = scc::certs::TrustStore::load(&trust)?;
             let cfg = RdsConfig {
@@ -126,6 +131,7 @@ async fn main() -> Result<()> {
                 consignment_modes: if basic_only { vec![Consignment::Basic] } else { vec![Consignment::Basic, Consignment::Consented] },
                 reservation_ttl,
                 subjects_ttl,
+                report_limit,
             };
             let rds = Rds::new(cfg, sealer, trust, &edd)?;
             server::spawn_timers(rds.clone());

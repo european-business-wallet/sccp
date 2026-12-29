@@ -43,6 +43,9 @@ pub struct RdsConfig {
     pub reservation_ttl: u64,
     /// How long a `scc.rds.subjects` answer may be cached.
     pub subjects_ttl: u64,
+    /// How long after the first transfer a recipient endpoint has to send
+    /// its decryption report (doc 4 §7.3).
+    pub report_limit: u64,
 }
 
 pub type EpKey = (String, String);
@@ -88,6 +91,8 @@ pub struct EndpointRec {
     pub kps: Vec<Kp>,
     pub queue: VecDeque<(u64, String, serde_json::Value)>,
     pub next_seq: u64,
+    /// The endpoint asked for offers before transfer (doc 4 §7.3.1).
+    pub epoch_check: bool,
 }
 
 impl EndpointRec {
@@ -193,6 +198,8 @@ pub struct Msg {
     /// The artefact returned to the submitter or relayer (A.1/A.2, B.1/B.2).
     pub answer: Option<Vec<u8>>,
     pub recipients: Vec<String>,
+    /// Recipient endpoints offered the message before transfer (§7.3.1).
+    pub offered: HashSet<String>,
     pub handovers: BTreeMap<String, Handover>,
     pub reports: Vec<Report>,
     pub consigned: bool,
@@ -293,6 +300,7 @@ impl Rds {
             max_ttl: self.cfg.max_ttl,
             session_idle_limit: self.cfg.session_idle_limit,
             max_clock_skew: self.cfg.max_clock_skew,
+            report_limit: self.cfg.report_limit,
             expiry: true,
             scheduled_delivery: false,
             assurance: AssuranceLevels {

@@ -339,16 +339,21 @@ def endpoint_statement(key, cred, body):
     return sign1(key, body, {"scc-cred": cred})
 
 
-def submission_statement(mref):
+def submission_statement(mref, capacity=None):
     """The sender's submission statement (05 §3.8), signed by A's endpoint."""
-    return endpoint_statement(ep_a_key, cred_a, {
+    body = {
         "type": "submission-statement", "message": mref, "epoch": 6,
         "epoch_authenticator": epoch_auth, "owner": A["owner"], "subject": "Kq7vT2mXr9Lp",
         "signed_at": sent_at,
-    })
+    }
+    if capacity:
+        body["capacity"] = capacity
+    return endpoint_statement(ep_a_key, cred_a, body)
 
 
-statement = submission_statement(message_ref)
+# The sender states that it acts as A's purchasing manager (05 §3.8).
+statement = submission_statement(message_ref, {"role": "purchasing-manager",
+                                               "mandate": "Purchasing authority up to EUR 10000"})
 write("submission-statement", statement, "signed-submission-statement")
 status_a = status_list_token(A, STATUSES_A, sent_at - 600)
 status_b = status_list_token(B, STATUSES_B, sent_at - 600)
@@ -663,7 +668,7 @@ write_json("rds-metadata", {
                             "federation": "https://rds.example-provider.eu/scc/1/federation"}},
     "cipher_suites": [1, 2], "consignment_modes": ["basic", "consented"],
     "max_message_size": 26214400, "max_ttl": 2592000, "session_idle_limit": 31536000,
-    "max_clock_skew": 300,
+    "max_clock_skew": 300, "report_limit": 600,
     "expiry": True, "scheduled_delivery": False,
     "assurance": {"identity": [LOA_HIGH], "authentication": [LOA_HIGH]},
     "evidence": {"policies": ["https://rds.example-provider.eu/policy/erds-2026"], "retention": "P10Y",

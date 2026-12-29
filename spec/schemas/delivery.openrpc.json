@@ -108,6 +108,14 @@
           "schema": {
             "$ref": "#/components/schemas/B64"
           }
+        },
+        {
+          "name": "epoch_check",
+          "required": false,
+          "description": "Ask for each message to be offered before transfer (scc.message.offer), to check the epoch authenticator first (§7.3.1). Default false.",
+          "schema": {
+            "type": "boolean"
+          }
         }
       ],
       "result": {
@@ -823,6 +831,46 @@
       ]
     },
     {
+      "name": "scc.message.take",
+      "tags": [
+        {
+          "name": "endpoint-to-rds"
+        }
+      ],
+      "summary": "Take a message that was offered, after checking its epoch authenticator (§7.3.1)",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "message_id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/MessageId"
+          }
+        }
+      ],
+      "result": {
+        "name": "taken",
+        "schema": {
+          "type": "object",
+          "required": [
+            "queued"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "queued": {
+              "type": "boolean",
+              "description": "Whether the message was queued for the endpoint (false if it has already ended)"
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotAuthorized"
+        }
+      ]
+    },
+    {
       "name": "scc.evidence.get",
       "tags": [
         {
@@ -861,6 +909,69 @@
         },
         {
           "$ref": "#/components/errors/EvidenceIncomplete"
+        }
+      ]
+    },
+    {
+      "name": "scc.message.offer",
+      "tags": [
+        {
+          "name": "rds-to-endpoint"
+        }
+      ],
+      "summary": "Offer a message before transfer, with the sender's epoch authenticator (§7.3.1)",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "seq",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Seq"
+          }
+        },
+        {
+          "name": "session_id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SessionId"
+          }
+        },
+        {
+          "name": "meta",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        {
+          "name": "epoch",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "name": "envelope_hash",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Hash"
+          }
+        },
+        {
+          "name": "size",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "name": "epoch_authenticator",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/B64"
+          }
         }
       ]
     },

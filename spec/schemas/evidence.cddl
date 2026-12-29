@@ -85,7 +85,7 @@ endpoint-ref = {
 
 handover = {
   "subject": subject-id,
-  "transferred_at": time,
+  ? "transferred_at": time,       ; absent if it reported on an offer (doc 4 §7.3.1)
   ? "acknowledged_at": time,      ; when the decryption report arrived
   ? "result": report-result,      ; the report's result
 }
@@ -155,6 +155,13 @@ submission-statement = {
   "owner": digital-address,
   "subject": subject-id,
   "signed_at": time,
+  ? "capacity": capacity,            ; the capacity in which the sender acts
+}
+
+capacity = {
+  "role": tstr,                      ; e.g. "managing-director", "authorised-signatory"
+  ? "mandate": tstr,                 ; the mandate or power of attorney, as text or a reference
+  ? "attestation": bstr,             ; e.g. a representation EAA, carried as is
 }
 
 signed-decryption-report = [cose-protected, cose-unprotected, payload: bstr .cbor decryption-report, cose-signature]

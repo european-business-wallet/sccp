@@ -154,7 +154,7 @@ endpoint-ref = {
 
 handover = {
   "subject": subject-id,
-  "transferred_at": time,
+  ? "transferred_at": time,       ; absent if it reported on an offer (doc 4 §7.3.1)
   ? "acknowledged_at": time,      ; when the decryption report arrived
   ? "result": report-result,      ; the report's result
 }
@@ -203,8 +203,9 @@ handover = {
 - `prev` links the evidence into a chain (§3.7). It is absent only in
   A.1 and A.2.
 - `handovers` lists every handover attempt (doc 4 §7.3): the endpoint,
-  when the message was transferred to it, and, if it reported, when and
-  with what result.
+  when the message was transferred to it (absent if it reported on an
+  offer before any transfer, doc 4 §7.3.1), and, if it reported, when
+  and with what result.
 - `reports` holds, in E.1, the `match` report that completed the handover
   and, in E.2, the error reports received.
 
@@ -310,7 +311,7 @@ etsi-reason-code = tstr .regexp "R[A-F]([0-9]{2}|XX)"
 | `refused` | C.4 | A recipient endpoint refused the message | RC08 |
 | `expired` | C.5 | Notified, but the policy was not met before expiry | RC09 |
 | `decryption-failed` | E.2 | Transferred; endpoints reported, but none reported a match | REXX |
-| `not-acknowledged` | E.2 | Transferred, but no decryption report before expiry | RE04 |
+| `not-acknowledged` | E.2 | Transferred, but no decryption report within the report limit (doc 4 §7.3): not delivered | RE04 |
 | `expired` | E.2 | Not transferred before expiry | RE04 |
 
 Positive events MAY carry a reason: RA01 for A.1, RB01 for B.1, RC07 for
@@ -414,6 +415,13 @@ submission-statement = {
   "owner": digital-address,
   "subject": subject-id,
   "signed_at": time,
+  ? "capacity": capacity,            ; the capacity in which the sender acts
+}
+
+capacity = {
+  "role": tstr,                      ; e.g. "managing-director", "authorised-signatory"
+  ? "mandate": tstr,                 ; the mandate or power of attorney, as text or a reference
+  ? "attestation": bstr,             ; e.g. a representation EAA, carried as is
 }
 ```
 
@@ -423,6 +431,21 @@ sending RDS embeds the statement in A.1 or A.2. Every value the sender
 contributes to the evidence is then signed by the sender, so the sender
 cannot later deny that it submitted the message with those values, or
 claim that its RDS changed them.
+
+**Capacity.** A sender acting for its organisation MAY state the
+`capacity` in which it sends: its `role` (for example managing director,
+authorised signatory, or a delegate under a power of attorney), the
+`mandate` behind it, and an `attestation` of it, such as a
+representation EAA. Because A.1 or A.2 embeds the statement, the
+evidence records the stated capacity, so the recipient and any later
+verifier can see on whose authority the message was sent. SCC carries
+the attestation without interpreting it. The sending RDS MAY check it
+under its policy, and a verifier checks it under the attestation's own
+rules. The capacity is distinct from the endpoint's roles in its
+credential (doc 2), which say what the endpoint may send from, not on
+whose authority it acts. Stated here, it is visible to both RDSes; a
+sender that wants to hide it from them puts it inside the message
+instead, where it is not evidenced.
 
 ## 4. Decryption reports
 
@@ -575,7 +598,8 @@ If the message ended in E.1, it was delivered: E.1 embeds a `match`
 report, in which the recipient agrees with the sender. If it ended in E.2, the sender may
 dispute the failed handover. With reason `decryption-failed` the
 recipient claims it could not decrypt; with `not-acknowledged` it took
-the message but never said. The verifier looks at the recipient side's
+the message but never said, so the message was not delivered (§8) and
+the case usually ends there. The verifier looks at the recipient side's
 decryption reports, which E.2 embeds, and picks the case:
 
 ```mermaid
@@ -689,7 +713,7 @@ decrypt it.
 | Each RDS | Every evidence artefact it issued or received; the session log (creation GroupInfo, Commits, Welcomes); head statements relied on | The evidence retention period in its metadata (doc 4 §3) |
 | Sending RDS | The `MLSMessage` of each message | The evidence retention period |
 | Sender endpoint | The application data (plaintext with salt) of each message | As long as it may need to prove content |
-| Sender endpoint | Its MLS state at the start of each epoch it sent in | Until each message it sent in that epoch has a `match` report; otherwise for the dispute period |
+| Sender endpoint | Its MLS state at the start of each epoch it sent in | Until each message it sent in that epoch has ended in E.1 or in E.2 `not-acknowledged` or `expired`; for a message that ended in E.2 `decryption-failed` (a NACK), for the dispute period |
 | Recipient endpoint | Nothing for a message it reports as `match` | — |
 | Recipient endpoint | For a message it reports as `mismatch`, the salt and application data behind its `plaintext_hash` | The dispute period |
 | Recipient endpoint | Its MLS state at the start of its last agreed epoch and of the last epoch it created with its own Commit, and the private keys of KeyPackages it may still join with | Until it holds a later epoch whose authenticator equals the sender's, as shown in a delivered message's metadata (doc 4 §7.3) |
@@ -699,18 +723,20 @@ limitation periods that apply to the messages exchanged.
 
 The recipient's retention is short in normal operation: it ends as soon as
 the recipient processes a message whose epoch authenticator matches its own. The
-sender's retention ends as soon as a recipient endpoint reports a match.
+sender's retention for an epoch ends once every message sent in it has
+been acknowledged or has timed out. The report limit (doc 4 §7.3) bounds
+that wait, so only state relating to a NACK is kept longer.
 
 **Silence.** A recipient that takes a message but sends no report
-before `expires_at` gets E.2 with reason `not-acknowledged` (doc 4 §7.3).
-This is distinct from a message that was never transferred (`expired`):
-the evidence shows that the ciphertext reached the recipient's
-endpoints, and that the recipient said nothing about decrypting it. In a
-dispute the recipient has not said whether it agrees with the sender's
-epoch authenticator, so the verifier
-can only show that the message decrypts under the state the sender
-presents (§7.4), whose GroupContext matches the log. Whether that is
-enough is a matter for the applicable law.
+within the report limit gets E.2 with reason `not-acknowledged` (doc 4
+§7.3), and the message is **not delivered**. A recipient can thus make
+delivery fail by staying silent, but the failure is clear to both sides
+rather than ambiguous, and the sender can send again. The evidence still
+shows that the ciphertext reached the recipient's endpoints (unlike
+`expired`), which is why a recipient endpoint MUST report before it
+presents the plaintext (doc 4 §7.5). Since the message was not
+delivered, there is no decryption to dispute, and the sender need not
+keep its MLS state for it.
 
 ## 9. Mapping to ETSI EN 319 522-2
 

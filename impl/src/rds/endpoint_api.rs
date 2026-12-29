@@ -139,6 +139,11 @@ impl Rds {
                 let ev = self.message_ack(&caller, p).await?;
                 Ok(to_value(&MessageAckResult { recorded: true, evidence: ev }))
             }
+            "scc.message.take" => {
+                let p: MessageIdParams = params(p)?;
+                let queued = self.take_offer(&caller, &p.message_id).await?;
+                Ok(to_value(&crate::delivery::TakeResult { queued }))
+            }
             "scc.evidence.get" => {
                 let p: MessageIdParams = params(p)?;
                 let pkg = self.evidence_package(&caller, &p.message_id).await?;
@@ -176,12 +181,23 @@ impl Rds {
                 }
                 e.registered = true;
                 e.auth_at = t;
+                e.epoch_check = p.epoch_check.unwrap_or(false);
             }
             None => {
                 tracing::info!("registered endpoint {owner}/{sub}");
                 st.endpoints.insert(
                     k.clone(),
-                    EndpointRec { owner, subject: sub, credential: cred, registered: true, auth_at: t, kps: vec![], queue: Default::default(), next_seq: 0 },
+                    EndpointRec {
+                        owner,
+                        subject: sub,
+                        credential: cred,
+                        registered: true,
+                        auth_at: t,
+                        kps: vec![],
+                        queue: Default::default(),
+                        next_seq: 0,
+                        epoch_check: p.epoch_check.unwrap_or(false),
+                    },
                 );
             }
         }

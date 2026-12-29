@@ -11,6 +11,9 @@ pub const VERSION: &str = "scc/1";
 
 /// The protocol versions this implementation supports, most preferred
 /// first (04-delivery.md §3.1).
+/// The report limit set by the channel for `scc/1`, in seconds (§7.3).
+pub const REPORT_LIMIT: u64 = 600;
+
 pub const SUPPORTED_VERSIONS: &[&str] = &[VERSION];
 
 /// Delivery metadata sent in clear beside the ciphertext (doc 3 §7.3).
@@ -50,6 +53,10 @@ pub struct AuthenticateParams {
     pub credential: Vec<u8>,
     #[serde(with = "b64")]
     pub signature: Vec<u8>,
+    /// Ask for an offer before each message is transferred, to check the
+    /// epoch authenticator first (§7.3.1).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub epoch_check: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -309,6 +316,30 @@ pub struct ConsentRequestParams {
     pub size: u64,
 }
 
+/// `scc.message.offer`: a message offered before transfer, so that the
+/// endpoint can check its epoch authenticator first (§7.3.1).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OfferParams {
+    pub seq: u64,
+    #[serde(with = "b64")]
+    pub session_id: Vec<u8>,
+    pub meta: Meta,
+    pub epoch: u64,
+    #[serde(with = "b64")]
+    pub envelope_hash: Vec<u8>,
+    pub size: u64,
+    #[serde(with = "b64")]
+    pub epoch_authenticator: Vec<u8>,
+}
+
+/// Result of `scc.message.take` (§7.3.1).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TakeResult {
+    pub queued: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HandshakeParams {
@@ -431,6 +462,9 @@ pub struct RdsMetadata {
     pub max_ttl: u64,
     pub session_idle_limit: u64,
     pub max_clock_skew: u64,
+    /// Seconds after the first transfer by which a decryption report must
+    /// arrive (§7.3).
+    pub report_limit: u64,
     pub expiry: bool,
     pub scheduled_delivery: bool,
     pub assurance: AssuranceLevels,

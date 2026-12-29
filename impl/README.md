@@ -54,7 +54,8 @@ The script builds the binaries and, in `target/demo/`:
    and the endpoint registers with its home RDS and publishes KeyPackages;
 5. sends messages in both directions within one session: A1 creates the
    session (KeyPackages from both RDSes, two-sided Commit acceptance,
-   Welcomes), then messages flow A→B, B→A, A→B with evidence
+   Welcomes; a1 states the capacity in which it sends, which the
+   evidence records), then messages flow A→B, B→A, A→B with evidence
    A.1 → B.1 → D.1 → E.1 and decryption reports;
 6. enrols a third B endpoint: the next send gets `-31100` (membership
    mismatch), the sender commits an Add, and resends in the new epoch;
@@ -73,10 +74,13 @@ The script builds the binaries and, in `target/demo/`:
     returns, it relays and the message is delivered. A second message
     sent while cut off, during which B enrols a new endpoint, ends with
     B.2 `membership-mismatch`; the sender sends it again, gets `-31100`,
-    commits an Add, and the message is delivered;
+    commits an Add, and the message is delivered. b4 asks for offers, so
+    from then on it checks each message's epoch authenticator before the
+    ciphertext is transferred to it;
 12. sends a message that the recipients falsely report as `invalid-epoch`
     (a demo switch): a group-state dispute. Then sends one that they take
-    but never report on, giving E.2 `not-acknowledged`;
+    but never report on: once the report limit (3 seconds in the demo)
+    passes, E.2 `not-acknowledged` records that it was not delivered;
 13. has B's RDS suspend B with a status operation (`scc-rds
     owner-status`): the next message to B is rejected with A.2 (`-31109`,
     owner not active). The RDS then reinstates B, and the next message is delivered. B then audits its own
@@ -92,7 +96,7 @@ The script builds the binaries and, in `target/demo/`:
     message); the B.2 message's evidence verifies **OK**; for the
     group-state dispute, the recipient's bundle verifies **OK** (from its
     agreed anchor, the verifier replays the next Commit and decrypts the
-    message); the unreported message verifies **INCOMPLETE**;
+    message); the unreported message verifies **INCOMPLETE** (not delivered);
 15. validates every evidence artefact received by one endpoint with the
     `cddl` tool, if installed;
 16. negative cases: a tampered plaintext, a package with one flipped bit,

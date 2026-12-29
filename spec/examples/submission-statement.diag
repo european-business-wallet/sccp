@@ -59,8 +59,12 @@
       "plaintext_hash": h'3d94d4bb53dcd66974cb55333e5fc57b1709bf235ed2128dbb380cdf4b3f640c'
     },
     "subject": "Kq7vT2mXr9Lp",
+    "capacity": {
+      "role": "purchasing-manager",
+      "mandate": "Purchasing authority up to EUR 10000"
+    },
     "signed_at": 1792310460,
     "epoch_authenticator": h'7289b456d1584744aad7dcb035754e69f321e3afb186426c3d2c91439f45edce'
   } >>,
-  h'6a5b84802d0846150b9816c866713cbdb258b471c60e3567c3e72af1d6cf5631c8d815e464720e6298fba3f80919fafbabe92c6ae76729ddeed1ba097837170f'
+  h'6b8436f0242b2c1cd0ed940868e09736e4566b95fc50fb0df71a08535610bb5445ed2915bab2eb125556431c72853dadc84ad0e73618a81b1d55a26f1506dc03'
 ]

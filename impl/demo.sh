@@ -55,10 +55,10 @@ bold "Starting the EDD and two RDSes"
 "$EDD_BIN" serve --dir "$WORK/edd" --listen "127.0.0.1:$EDD_PORT" --base-url "$EDD" "${TLS[@]}" \
   >"$WORK/logs/edd.log" 2>&1 & PIDS+=($!)
 "$RDS_BIN" serve --dir "$WORK/rds-a" --name "RDS A Provider SE (demo)" \
-  --listen "127.0.0.1:$RDSA_PORT" --url "$RDSA" --edd "$EDD" --trust "$SCC_TRUST" "${TLS[@]}" --subjects-ttl 2 \
+  --listen "127.0.0.1:$RDSA_PORT" --url "$RDSA" --edd "$EDD" --trust "$SCC_TRUST" "${TLS[@]}" --subjects-ttl 2 --report-limit 3 \
   >"$WORK/logs/rds-a.log" 2>&1 & PIDS+=($!)
 "$RDS_BIN" serve --dir "$WORK/rds-b" --name "RDS B Provider AB (demo)" \
-  --listen "127.0.0.1:$RDSB_PORT" --url "$RDSB" --edd "$EDD" --trust "$SCC_TRUST" "${TLS[@]}" --subjects-ttl 2 \
+  --listen "127.0.0.1:$RDSB_PORT" --url "$RDSB" --edd "$EDD" --trust "$SCC_TRUST" "${TLS[@]}" --subjects-ttl 2 --report-limit 3 \
   >"$WORK/logs/rds-b.log" 2>&1 & PIDS+=($!)
 for url in "$EDD/.well-known/edd" "$RDSA" "$RDSB"; do
   for _ in $(seq 1 50); do curl -sf --cacert "$SCC_TLS_CA" "$url" >/dev/null && break; sleep 0.2; done
@@ -117,7 +117,8 @@ send() { # FROM_EP ROLE TO BODY [extra args]
 sync() { for e in "$@"; do echo "[$e]"; "$EP" sync --dir "$WORK/ep/$e" | sed 's/^/  /'; done; }
 
 bold "Message 1: A/purchasing (a1) -> B/invoices, creating a session"
-M1=$(send a1 purchasing "$B#invoices" "Purchase order 4711: 100 widgets at EUR 2.50" --subject "PO 4711")
+M1=$(send a1 purchasing "$B#invoices" "Purchase order 4711: 100 widgets at EUR 2.50" --subject "PO 4711" \
+  --capacity purchasing-manager --mandate "Purchasing authority up to EUR 10000")
 sleep 1
 step "B's endpoints process their queues (Welcome, message, decryption report)"
 sync b1 b2
@@ -217,6 +218,8 @@ step "meanwhile owner B enrols b4; RDS A cannot see it"
 new_endpoint b b4 "$RDSB" default,invoices h-b4
 "$EP" owner publish-status --dir "$WORK/owners/b"
 "$EP" register --dir "$WORK/ep/b4" --credential "$WORK/ep/b4/credential.cbor"
+step "b4 asks for offers: each message is offered first, and b4 takes it only if its epoch authenticator agrees"
+"$EP" configure --dir "$WORK/ep/b4" --epoch-check on
 step "contact returns; RDS B finds b4 missing from the session: B.2 membership-mismatch"
 "$RDS_BIN" partition --rds "$RDSA" --peer "$RDSB" --heal
 sleep 6
@@ -239,11 +242,11 @@ sync a1 a2
 
 bold "Message 13: the recipients take the message but never report (silence)"
 for e in b1 b3 b4; do "$EP" configure --dir "$WORK/ep/$e" --false-report silent; done
-M13=$(send a1 purchasing "$B#invoices" "Order confirmation 4715" --ttl 4)
+M13=$(send a1 purchasing "$B#invoices" "Order confirmation 4715")
 sleep 1
 sync b1 b3 b4
-echo "waiting for expiry..."
-sleep 7
+echo "waiting for the report limit (3 s in this demo) to pass..."
+sleep 5
 sync a1 a2
 for e in b1 b3 b4; do "$EP" configure --dir "$WORK/ep/$e" --false-report none; done
 
@@ -259,7 +262,7 @@ step "RDS B reinstates B; messages flow again"
 sleep 6
 M14=$(send a1 purchasing "$B#invoices" "Order 4716, after reinstatement")
 sleep 1
-sync b1 b3 b4
+sync b4 b1 b3
 sleep 1
 sync a1
 step "B audits its own log directly at the EDD, without its RDS, and sees RDS B's status operations"
@@ -311,7 +314,7 @@ verify "message 11 (message 10 sent again, epoch 4)" m11-sender "Shipping notice
 step "message 12: E.2 decryption-failed with invalid-epoch reports (group-state dispute)"
 step "b1 presents its state for epoch 3, agreed through message 9's E.1; the verifier replays the Commit for epoch 4: the claim fails"
 verify "message 12, recipient b1's bundle (its anchor state)" m12-recipient "Order confirmation 4714"
-step "message 13: E.2 not-acknowledged; with no report, decryptability cannot be shown"
+step "message 13: E.2 not-acknowledged: the recipients stayed silent past the report limit, so it was not delivered"
 verify "message 13 (E.2 not-acknowledged)" m13-sender "Order confirmation 4715" || echo "(exit $?: INCOMPLETE, as expected)"
 
 if command -v cddl >/dev/null; then

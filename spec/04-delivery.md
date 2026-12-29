@@ -95,6 +95,7 @@ its `erds` object.
   "max_ttl": 2592000,
   "session_idle_limit": 31536000,
   "max_clock_skew": 300,
+  "report_limit": 600,
   "expiry": true,
   "scheduled_delivery": false,
   "assurance": {
@@ -122,6 +123,7 @@ its `erds` object.
 | `max_ttl` | Longest `expires_at - sent_at` accepted, in seconds. |
 | `session_idle_limit` | Idle time after which sessions may be closed, in seconds. |
 | `max_clock_skew` | Largest difference between `sent_at` and the RDS's clock that it accepts, in seconds. |
+| `report_limit` | Time after the first transfer by which a decryption report must arrive, in seconds (§7.3). Set by the channel's policy: 600 for `scc/1`. |
 | `expiry` | Support for expiry (`expires_at`). Always `true`. |
 | `scheduled_delivery` | Support for scheduled delivery. Always `false` in this version. |
 | `assurance` | Levels of assurance (URIs) the RDS supports for identifying its owners and authenticating their endpoints. |
@@ -224,6 +226,9 @@ The RDS checks that:
 3. the signature verifies under the credential's `cnf` key;
 4. the registry document for the digital address names this RDS (`rds` = this
    RDS's URL).
+
+`scc.authenticate` MAY also carry `epoch_check: true`, to have each
+message offered before it is transferred (§7.3.1).
 
 Until authentication succeeds, the RDS MUST reject every other request
 with `-31002`. A connection serves one endpoint.
@@ -541,28 +546,73 @@ with the endpoint and the time:
 1. **Transfer.** The endpoint confirms the item with `scc.queue.ack`. The
    ciphertext has now crossed to the endpoint.
 2. **Acknowledgement.** The endpoint decrypts the message and sends its
-   decryption report (§7.5). It MUST do so at once after the transfer.
+   decryption report (§7.5). It MUST do so at once after the transfer,
+   and before it presents the plaintext to a user.
 
 A handover **succeeds** when an endpoint holding the `to` role sends a
 `match` report. It fails if the endpoint reports any other result, or
 never reports.
+
+The **report limit** bounds the wait. It is set by the channel's common
+policy (600 seconds for `scc/1`), and the RDS publishes it in its
+metadata (§3). It runs from the first transfer of the message to any
+endpoint on the recipient's side. If no handover has succeeded when it
+passes, the message is not delivered, even if `expires_at` is later.
+Reports that arrive afterwards are kept but change nothing.
 
 The receiving RDS ends the message with exactly one outcome:
 
 | Outcome | Evidence | When |
 |---|---|---|
 | **Delivered** | E.1 ContentHandover | The first handover succeeds. The evidence embeds the `match` report. |
-| **Decryption failed** | E.2 ContentHandoverFailure, reason `decryption-failed` | Every member endpoint on the recipient's side has reported and none reported a match; or `expires_at` passes after at least one error report and no match. The evidence embeds the reports. |
-| **Not acknowledged** | E.2 ContentHandoverFailure, reason `not-acknowledged` | `expires_at` passes after at least one transfer, with no report at all. |
+| **Decryption failed** | E.2 ContentHandoverFailure, reason `decryption-failed` | Every member endpoint on the recipient's side has reported and none reported a match; or the report limit or `expires_at` passes after at least one error report and no match. The evidence embeds the reports. |
+| **Not acknowledged** | E.2 ContentHandoverFailure, reason `not-acknowledged` | The report limit (or `expires_at`, if earlier) passes after at least one transfer, with no report at all. |
 | **Not transferred** | E.2 ContentHandoverFailure, reason `expired` | `expires_at` passes with no transfer. |
 
-Only E.1 means the message was delivered. There is no separate timer:
-the recipient has until `expires_at` to complete a handover. E.1 and E.2
-list every handover attempt in `handovers`, with its steps and result.
+Only E.1 means the message was delivered. A recipient can make delivery
+fail by staying silent, but then both sides see that it failed, and the
+sender's duty to retain MLS state ends (doc 5 §8). E.1 and E.2 list
+every handover attempt in `handovers`, with its steps and result.
 
 D.1 is not a final outcome. D-class events end a message only when
 consignment itself fails fatally: D.2 ContentConsignmentFailure when the
 recipient is retired, merged or closed (§7.8).
+
+#### 7.3.1 Epoch check before transfer
+
+As an option, an endpoint can confirm that it agrees with the sender's
+epoch authenticator before the content is transferred to it. Then the
+receiving RDS sees a disagreement about the MLS group state before the
+recipient sees the message. An endpoint asks for this with
+`epoch_check: true` in `scc.authenticate` (§4.1). It applies until the
+endpoint authenticates again without it.
+
+For such an endpoint, the receiving RDS queues an `scc.message.offer`
+notification in place of `wmp.message.deliver`. It carries everything
+but the ciphertext:
+
+```json
+{"jsonrpc": "2.0", "method": "scc.message.offer",
+ "params": {"seq": 419, "session_id": "XA6aB3x9...", "meta": { "...": "as in §7.1" },
+            "epoch": 1, "envelope_hash": "Jq4bT0...", "size": 2048,
+            "epoch_authenticator": "Yt7rE2wQ..."}}
+```
+
+Confirming the offer with `scc.queue.ack` is not a transfer. The endpoint
+compares the epoch authenticator with its own, as it would on delivery:
+
+- If they are equal, it calls `scc.message.take` with the message ID. The
+  RDS then queues `wmp.message.deliver` for that endpoint, and the
+  handover goes on as above. `queued` is false if the message has
+  already ended.
+- Otherwise it sends at once the decryption report it would have sent
+  after the transfer: `invalid-epoch`, or `join-failure` if it holds no
+  group for the session (doc 5 §4), with the `envelope_hash` from the
+  offer. The handover of that endpoint then has no `transferred_at`.
+
+An endpoint that ignores an offer does not count as transferred. If no
+endpoint takes the message, it ends at `expires_at` with reason
+`expired`.
 
 ```mermaid
 sequenceDiagram
@@ -630,7 +680,9 @@ sequenceDiagram
 
 After a message is transferred to it, each recipient endpoint MUST try to
 decrypt it and MUST send a decryption report (doc 5 §4) with
-`wmp.message.ack` at once, without waiting for user action. If it must
+`wmp.message.ack` at once, without waiting for user action, and within
+the report limit (§7.3). It MUST NOT present the plaintext to a user
+before it has sent the report. If it must
 first catch up on Commits (`scc.commit.fetch`), it does so and then
 reports.
 
@@ -857,11 +909,12 @@ Endpoint to home RDS:
 | `scc.commit.report` | request | §8.5 |
 | `wmp.message.deliver` | request | §7.1 |
 | `wmp.message.ack` | request | §7.4, §7.5 |
+| `scc.message.take` | request | §7.3.1 |
 | `scc.evidence.get` | request | §7.7 |
 
 Home RDS to endpoint (queued notifications, §4.2): `wmp.message.deliver`,
-`scc.consent.request`, `scc.handshake`, `wmp.evidence.notify`,
-`scc.keypackage.status`.
+`scc.message.offer`, `scc.consent.request`, `scc.handshake`,
+`wmp.evidence.notify`, `scc.keypackage.status`.
 
 The parameters and results of every method are defined in
 [`schemas/delivery.openrpc.json`](schemas/delivery.openrpc.json).
