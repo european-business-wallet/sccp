@@ -587,6 +587,12 @@ The verifier returns one of three verdicts, as in the SBM design study:
    credential it carries; that credential is the one of the `endpoint`
    the artefact names, and was not revoked at `event_time`; and it
    states the artefact's `message` and `mls.epoch_authenticator`.
+   Credentials are checked as of the artefact's issuance: against the
+   head statements and status list tokens the artefact embeds, which
+   were current at `event_time`. A later suspension or revocation,
+   whether of the endpoint credential or of the digital address, does
+   not invalidate evidence issued before it, and the verifier does not
+   fetch the current status.
 6. If the plaintext is presented, check that SHA-256 of the application
    data equals `plaintext_hash`, and that its metadata equals `message`.
    This fixes the content the sender committed to. Equivocation is not

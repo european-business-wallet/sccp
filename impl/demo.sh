@@ -277,6 +277,7 @@ for e in a1 a2 b1 b2 b3 b4; do echo "[$e]"; "$EP" list --dir "$WORK/ep/$e" | sed
 
 bold "Collecting evidence and private data (verification bundles)"
 "$EP" export --dir "$WORK/ep/a1" --message="$M1" --out "$WORK/bundles/m1-sender"
+"$EP" export --dir "$WORK/ep/a1" --message="$M2" --out "$WORK/bundles/m2-recipient"
 "$EP" export --dir "$WORK/ep/b1" --message="$M1" --out "$WORK/bundles/m1-recipient"
 "$EP" export --dir "$WORK/ep/a2" --message="$M3" --out "$WORK/bundles/m3-sender"
 "$EP" export --dir "$WORK/ep/a1" --message="$M4" --out "$WORK/bundles/m4-sender"
@@ -300,6 +301,8 @@ verify() { # NAME BUNDLE PLAINTEXT
 verify "message 1, sender's bundle (A -> B)" m1-sender "Purchase order 4711: 100 widgets at EUR 2.50"
 verify "message 1, recipient's bundle" m1-recipient "Purchase order 4711: 100 widgets at EUR 2.50"
 verify "message 2 (B -> A)" m2-sender "Invoice 2026-0815 for PO 4711: EUR 250.00"
+step "message 2, exported by a1 after b2's revocation: b2's credential is checked as of issuance, so it still verifies"
+verify "message 2, recipient a1's bundle" m2-recipient "Invoice 2026-0815 for PO 4711: EUR 250.00"
 verify "message 3 (A -> B)" m3-sender "Payment of EUR 250.00 sent for invoice 2026-0815"
 verify "message 4 (after the membership change, epoch 2)" m4-sender "Delivery note for PO 4711"
 verify "message 5 (consented, quorum 2)" m5-sender "Contract amendment 7: please accept"

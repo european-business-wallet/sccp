@@ -91,7 +91,9 @@ The script builds the binaries and, in `target/demo/`:
 14. exports verification bundles (evidence package, session log, the
     endpoint's private data with its retained MLS state, digital address logs) and
     runs `scc-verifier` against the plaintexts: every delivered message
-    verifies **OK**, the expired one **INCOMPLETE**; for the disputed
+    verifies **OK**, including message 2 exported after its sender b2 was
+    revoked (credentials are checked as of issuance), the expired one
+    **INCOMPLETE**; for the disputed
     message, the recipient's bundle verifies **OK** (its retained state
     decrypts the message, so its claim fails) and the sender's own
     bundle **INCOMPLETE** (mls-rs does not process a member's own
