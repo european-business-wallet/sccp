@@ -1178,3 +1178,22 @@ impl Endpoint {
         Ok(())
     }
 }
+
+impl Endpoint {
+    /// The owner's messages and their evidence, across all its endpoints,
+    /// from the home RDS (doc 4 §7.7), page by page.
+    pub async fn evidence_list(&self, c: &Conn, since: Option<u64>) -> Result<Vec<crate::delivery::EvidenceListEntry>> {
+        let mut out = Vec::new();
+        let mut cursor = None;
+        loop {
+            let p = crate::delivery::EvidenceListParams { since, cursor: cursor.clone(), limit: Some(100), ..Default::default() };
+            let r: crate::delivery::EvidenceListResult =
+                rpc::params(c.ws.call("scc.evidence.list", to_value(&p)).await.map_err(rpc_err)?).map_err(rpc_err)?;
+            cursor = r.messages.last().map(|m| m.message_id.clone());
+            out.extend(r.messages);
+            if !r.more || cursor.is_none() {
+                return Ok(out);
+            }
+        }
+    }
+}

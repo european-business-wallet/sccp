@@ -85,7 +85,9 @@ The script builds the binaries and, in `target/demo/`:
     owner-status`): the next message to B is rejected with A.2 (`-31109`,
     owner not active). The RDS then reinstates B, and the next message is delivered. B then audits its own
     log directly at the EDD (`scc-endpoint owner audit`), without relying
-    on RDS B, and sees both status operations;
+    on RDS B, and sees both status operations. It also lists, through b3,
+    every message RDS B handled for it and their evidence
+    (`scc-endpoint history`, `scc.evidence.list`);
 14. exports verification bundles (evidence package, session log, the
     endpoint's private data with its retained MLS state, digital address logs) and
     runs `scc-verifier` against the plaintexts: every delivered message

@@ -1100,6 +1100,50 @@ impl Rds {
 
     // ---- Evidence packages (05-evidence.md §3.6) ----
 
+    /// `scc.evidence.list` (§7.7): every message this RDS handled for the
+    /// caller's owner, sent or received, by any of its endpoints, in order
+    /// of `sent_at`.
+    pub async fn evidence_list(&self, caller: &EpKey, p: crate::delivery::EvidenceListParams) -> crate::delivery::EvidenceListResult {
+        use crate::delivery::{EvidenceListEntry, EvidenceListResult};
+        let st = self.st.lock().await;
+        let owner = &caller.0;
+        let mut v: Vec<(&Vec<u8>, &super::Msg, bool)> = st
+            .messages
+            .iter()
+            .filter_map(|(k, m)| {
+                let sent = m.send_local && &m.meta.from.owner == owner;
+                let received = m.recv_local && &m.meta.to.owner == owner;
+                (sent || received).then_some((k, m, sent))
+            })
+            .filter(|(_, m, _)| p.since.is_none_or(|t| m.meta.sent_at >= t) && p.until.is_none_or(|t| m.meta.sent_at < t))
+            .filter(|(_, m, _)| p.session_id.as_ref().is_none_or(|s| *s == m.session_id))
+            .collect();
+        v.sort_by(|a, b| (a.1.meta.sent_at, a.0).cmp(&(b.1.meta.sent_at, b.0)));
+        if let Some(c) = &p.cursor {
+            if let Some(i) = v.iter().position(|(k, _, _)| *k == c) {
+                v.drain(..=i);
+            }
+        }
+        let limit = p.limit.unwrap_or(100).clamp(1, 1000) as usize;
+        let more = v.len() > limit;
+        v.truncate(limit);
+        let messages = v
+            .into_iter()
+            .map(|(k, m, sent)| EvidenceListEntry {
+                message_id: k.clone(),
+                session_id: m.session_id.clone(),
+                from: m.meta.from.clone(),
+                to: m.meta.to.clone(),
+                sent_at: m.meta.sent_at,
+                direction: if sent { "sent" } else { "received" }.into(),
+                sender: sent.then(|| EndpointRef { owner: m.sender.0.clone(), subject: m.sender.1.clone() }),
+                events: m.evidence.iter().filter_map(|a| a.message().and_then(|b| b.event().ok())).map(|e| e.code().to_string()).collect(),
+                terminal: m.terminal.map(|e| e.code().to_string()),
+            })
+            .collect();
+        EvidenceListResult { messages, more }
+    }
+
     pub async fn evidence_package(&self, caller: &EpKey, mid: &[u8]) -> RpcResult<Vec<u8>> {
         let st = self.st.lock().await;
         let m = st.messages.get(mid).ok_or_else(|| RpcError::params("unknown message"))?;

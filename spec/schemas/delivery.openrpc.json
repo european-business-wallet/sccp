@@ -913,6 +913,133 @@
       ]
     },
     {
+      "name": "scc.evidence.list",
+      "tags": [
+        {
+          "name": "endpoint-to-rds"
+        }
+      ],
+      "summary": "List the owner's messages and their evidence, across all its endpoints (§7.7)",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "since",
+          "required": false,
+          "description": "Only messages with sent_at at or after this time",
+          "schema": {
+            "$ref": "#/components/schemas/Time"
+          }
+        },
+        {
+          "name": "until",
+          "required": false,
+          "description": "Only messages with sent_at before this time",
+          "schema": {
+            "$ref": "#/components/schemas/Time"
+          }
+        },
+        {
+          "name": "session_id",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/SessionId"
+          }
+        },
+        {
+          "name": "cursor",
+          "required": false,
+          "description": "The last message_id of the previous page",
+          "schema": {
+            "$ref": "#/components/schemas/MessageId"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100
+          }
+        }
+      ],
+      "result": {
+        "name": "messages",
+        "schema": {
+          "type": "object",
+          "required": [
+            "messages",
+            "more"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "message_id",
+                  "session_id",
+                  "from",
+                  "to",
+                  "sent_at",
+                  "direction",
+                  "events"
+                ],
+                "properties": {
+                  "message_id": {
+                    "$ref": "#/components/schemas/MessageId"
+                  },
+                  "session_id": {
+                    "$ref": "#/components/schemas/SessionId"
+                  },
+                  "from": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "to": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "sent_at": {
+                    "$ref": "#/components/schemas/Time"
+                  },
+                  "direction": {
+                    "enum": [
+                      "sent",
+                      "received"
+                    ]
+                  },
+                  "sender": {
+                    "$ref": "#/components/schemas/EndpointRef",
+                    "description": "The endpoint that sent it, for a sent message"
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Event"
+                    },
+                    "description": "Evidence the RDS holds, in arrival order"
+                  },
+                  "terminal": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                }
+              }
+            },
+            "more": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotAuthorized"
+        }
+      ]
+    },
+    {
       "name": "scc.message.offer",
       "tags": [
         {

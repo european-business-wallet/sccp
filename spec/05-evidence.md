@@ -718,6 +718,14 @@ decrypt it.
 | Recipient endpoint | For a message it reports as `mismatch`, the salt and application data behind its `plaintext_hash` | The dispute period |
 | Recipient endpoint | Its MLS state at the start of its last agreed epoch and of the last epoch it created with its own Commit, and the private keys of KeyPackages it may still join with | Until it holds a later epoch whose authenticator equals the sender's, as shown in a delivered message's metadata (doc 4 §7.3) |
 
+An RDS MUST give the owner access, through any of its endpoints, to
+the evidence and session logs it retains for that owner's messages, for
+as long as it retains them (doc 4 §7.7). An owner that needs them for
+longer keeps its own copies. Before it moves to another RDS (doc 1
+§3.6), the owner SHOULD fetch what it wants to keep: the former RDS
+still retains its evidence, but the owner's endpoints can no longer
+authenticate there (doc 4 §4.1).
+
 The **dispute period** is set by the evidence policy. It SHOULD match the
 limitation periods that apply to the messages exchanged.
 

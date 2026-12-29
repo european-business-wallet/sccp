@@ -304,6 +304,54 @@ pub struct PackageResult {
     pub package: Vec<u8>,
 }
 
+/// `scc.evidence.list` (§7.7): the owner's messages, for its dashboard.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EvidenceListParams {
+    /// Only messages with `sent_at` at or after this time.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub since: Option<u64>,
+    /// Only messages with `sent_at` before this time.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub until: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none", default, with = "b64opt")]
+    pub session_id: Option<Vec<u8>>,
+    /// The last message ID of the previous page.
+    #[serde(skip_serializing_if = "Option::is_none", default, with = "b64opt")]
+    pub cursor: Option<Vec<u8>>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub limit: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EvidenceListEntry {
+    #[serde(with = "b64")]
+    pub message_id: Vec<u8>,
+    #[serde(with = "b64")]
+    pub session_id: Vec<u8>,
+    pub from: Address,
+    pub to: Address,
+    pub sent_at: u64,
+    /// `sent` or `received`, from the owner's side.
+    pub direction: String,
+    /// The endpoint that sent the message, for a sent message.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub sender: Option<EndpointRef>,
+    /// Codes of the evidence the RDS holds, in arrival order.
+    pub events: Vec<String>,
+    /// The terminal event, once the message has ended.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub terminal: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EvidenceListResult {
+    pub messages: Vec<EvidenceListEntry>,
+    pub more: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConsentRequestParams {

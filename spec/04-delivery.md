@@ -748,6 +748,35 @@ order, so an RDS composes a package only once it holds the whole chain,
 from A.1 to the terminal event. Until then, `scc.evidence.get` returns
 `-31112` (evidence incomplete).
 
+**Owner access.** The owner can see every message its RDS handled for
+it, and the evidence for each, whichever of its endpoints sent or
+received it. Any endpoint of the owner, once authenticated, can list
+them with `scc.evidence.list`, filtered by `sent_at` (`since`
+inclusive, `until` exclusive) or by session, and in pages of at most
+`limit` (default 100):
+
+```json
+{"jsonrpc": "2.0", "id": "h1", "method": "scc.evidence.list",
+ "params": {"since": 1792310400, "limit": 100}}
+
+{"jsonrpc": "2.0", "id": "h1",
+ "result": {"messages": [
+   {"message_id": "AZLxo7bWdsSRiMFmJqsa8g", "session_id": "XA6aB3x9...",
+    "from": {"owner": "ebw:fkmfpgtms22itk5dq3wdpkcn", "role": "purchasing"},
+    "to": {"owner": "ebw:heotmsu3jvf2a27hrusfkh7s", "role": "invoices"},
+    "sent_at": 1792310455, "direction": "sent",
+    "sender": {"owner": "ebw:fkmfpgtms22itk5dq3wdpkcn", "subject": "Kq7vT2mXr9Lp"},
+    "events": ["A.1", "B.1", "D.1", "E.1"], "terminal": "E.1"}],
+  "more": false}}
+```
+
+Entries are in order of `sent_at`. To get the next page, pass the last
+`message_id` as `cursor`. The endpoint gets each package with
+`scc.evidence.get`, and the session log with `scc.session.log` (§8.4).
+The RDS keeps these for the evidence retention period (doc 5 §8), so the
+owner can audit what was sent and received in its name, for example
+from a dashboard, without relying on the endpoints that took part.
+
 ### 7.8 Outcomes and holds
 
 Every accepted message ends in exactly one **final outcome**:
@@ -911,6 +940,7 @@ Endpoint to home RDS:
 | `wmp.message.ack` | request | §7.4, §7.5 |
 | `scc.message.take` | request | §7.3.1 |
 | `scc.evidence.get` | request | §7.7 |
+| `scc.evidence.list` | request | §7.7 |
 
 Home RDS to endpoint (queued notifications, §4.2): `wmp.message.deliver`,
 `scc.message.offer`, `scc.consent.request`, `scc.handshake`,

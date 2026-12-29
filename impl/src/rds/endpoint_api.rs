@@ -144,6 +144,10 @@ impl Rds {
                 let queued = self.take_offer(&caller, &p.message_id).await?;
                 Ok(to_value(&crate::delivery::TakeResult { queued }))
             }
+            "scc.evidence.list" => {
+                let p: crate::delivery::EvidenceListParams = params(p)?;
+                Ok(to_value(&self.evidence_list(&caller, p).await))
+            }
             "scc.evidence.get" => {
                 let p: MessageIdParams = params(p)?;
                 let pkg = self.evidence_package(&caller, &p.message_id).await?;

@@ -105,6 +105,15 @@ enum Cmd {
         #[arg(long)]
         dir: PathBuf,
     },
+    /// List the owner's messages and their evidence, across all its
+    /// endpoints, from the home RDS (04-delivery.md §7.7).
+    History {
+        #[arg(long)]
+        dir: PathBuf,
+        /// Only messages sent at or after this Unix time.
+        #[arg(long)]
+        since: Option<u64>,
+    },
     /// Change how the endpoint answers.
     Configure {
         #[arg(long)]
@@ -317,6 +326,24 @@ async fn main() -> Result<()> {
             for l in e.sync(&mut c, wait).await? {
                 println!("{l}");
             }
+        }
+        Cmd::History { dir, since } => {
+            let e = Endpoint::open(&dir, trust(&cli.trust)?)?;
+            let c = e.connect().await?;
+            let all = e.evidence_list(&c, since).await?;
+            for m in &all {
+                let who = m.sender.as_ref().map(|s| format!(" by {}", s.subject)).unwrap_or_default();
+                println!(
+                    "{} {:<8} {} -> {}{who} [{}]{}",
+                    b64u(&m.message_id),
+                    m.direction,
+                    m.from,
+                    m.to,
+                    m.events.join(" "),
+                    m.terminal.as_ref().map(|t| format!(" ended {t}")).unwrap_or_default()
+                );
+            }
+            println!("{} messages", all.len());
         }
         Cmd::List { dir } => {
             let e = Endpoint::open(&dir, trust(&cli.trust)?)?;
