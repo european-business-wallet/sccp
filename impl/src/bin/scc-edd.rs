@@ -157,9 +157,9 @@ async fn main() -> Result<()> {
                 .route("/register", post(register))
                 .route("/lookup/{t}/{v}", get(lookup))
                 .route("/status-list", get(status_list))
-                .route("/{url}", get(registry_get).post(registry_post))
-                .route("/{url}/head", get(head))
-                .route("/{url}/log", get(log))
+                .route("/{address}", get(registry_get).post(registry_post))
+                .route("/{address}/head", get(head))
+                .route("/{address}/log", get(log))
                 .with_state(edd);
             let tls = scc::net::server_tls(&tls_cert, &tls_key).await?;
             tracing::info!("EDD listening on {listen}");

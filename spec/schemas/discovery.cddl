@@ -1,4 +1,4 @@
-; SCC Discovery: EBW URL operations and EDD statements (01-discovery.md)
+; SCC Discovery: Digital address operations and EDD statements (01-discovery.md)
 
 ; ---- Operations (§3) ----
 
@@ -33,7 +33,7 @@ registry-document = (
   "identifiers": [* identifier],
   "acceptance_policies": acceptance-policies,
   "status": owner-status,
-  ? "successor": ebw-url,                     ; present if status is "merged"
+  ? "successor": digital-address,                     ; present if status is "merged"
   "signed_at": time,
 )
 
@@ -70,7 +70,7 @@ head-statement = [cose-protected, cose-unprotected, payload: bstr .cbor head-sta
 
 head-statement-body = {
   "type": "head-statement",
-  "owner": ebw-url,
+  "owner": digital-address,
   "head": op-hash,
   "seq": uint,
   "status_list": {
@@ -94,7 +94,7 @@ lookup-response = {
 }
 
 registration-response = {
-  "owner": ebw-url,
+  "owner": digital-address,
   "head": bstr .cbor head-statement,
 }
 

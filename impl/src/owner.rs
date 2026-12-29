@@ -1,4 +1,4 @@
-//! An EBW owner's administration: EBW URL registration through its RDS,
+//! An EBW owner's administration: digital address registration through its RDS,
 //! endpoint credential issuance and status lists
 //! (01-discovery.md §3, §6.2; 02-credentials.md §2, §5).
 

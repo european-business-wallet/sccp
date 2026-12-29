@@ -334,7 +334,7 @@ impl Rds {
     }
 
     /// Endpoints to add and leaves to remove so that the members are
-    /// exactly the `required` (EBW URL, subject) pairs. Members of the
+    /// exactly the `required` (digital address, subject) pairs. Members of the
     /// `unchecked` owners are left as they are. With `check_status`, a
     /// member's credential must also be valid now.
     async fn membership_diff(

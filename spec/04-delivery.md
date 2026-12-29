@@ -63,8 +63,8 @@ SCC uses WMP's error codes where they fit, and adds codes in the range
 | -31107 | Duplicate message ID | The message ID was used for a different message |
 | -31108 | Bad time | `sent_at` or `expires_at` is out of range |
 | -31109 | Owner not active | An EBW owner is suspended, retired, merged or closed. `data` has `owner` and `status` |
-| -31110 | Unknown address | The EBW URL does not exist, or the role has no eligible endpoints |
-| -31111 | Wrong RDS | The EBW URL is not served by this RDS |
+| -31110 | Unknown address | The digital address does not exist, or the role has no eligible endpoints |
+| -31111 | Wrong RDS | The digital address is not served by this RDS |
 | -31112 | Evidence incomplete | The message has no terminal event yet, or the RDS does not yet hold its whole evidence chain |
 
 When a rejection must be evidenced (§7.1, §7.2), the error `data` carries
@@ -171,7 +171,7 @@ connect-proof-body = {
   "type": "connect-proof",
   "challenge": bstr,      ; from scc.connect
   "rds": tstr,            ; this RDS's URL
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "signed_at": time,
 }
@@ -184,7 +184,7 @@ The RDS checks that:
 2. the credential is valid (doc 2 §3), with `iss` = `owner` and
    `sub` = `subject`;
 3. the signature verifies under the credential's `cnf` key;
-4. the registry document for the EBW URL names this RDS (`rds` = this
+4. the registry document for the digital address names this RDS (`rds` = this
    RDS's URL).
 
 Until authentication succeeds, the RDS MUST reject every other request
@@ -240,8 +240,8 @@ Both sides MUST use TLS 1.3 with mutual authentication. Each side MUST:
 
 1. check that the peer's certificate is valid, is for the host of the
    peer's RDS URL, and is qualified (on an EU Trusted List);
-2. check that the peer is the home RDS of the EBW URL on whose behalf it
-   acts. For example, RDS A may relay a message only from an EBW URL whose
+2. check that the peer is the home RDS of the digital address on whose behalf it
+   acts. For example, RDS A may relay a message only from a digital address whose
    state names RDS A.
 
 Every federation request is idempotent. A request can be retried with the
@@ -308,7 +308,7 @@ IDs (used after a membership mismatch, doc 3 §5). The result:
 | `key_packages` | One KeyPackage for each requested eligible endpoint, if available |
 | `missing` | Subject IDs of eligible endpoints with no KeyPackage for the cipher suite |
 
-For an address with the caller's own EBW URL, the result leaves out the
+For an address with the caller's own digital address, the result leaves out the
 caller.
 
 If `missing` is not empty, the sender cannot form a correct session for
@@ -828,8 +828,8 @@ The parameters and results of every method are defined in
 
 ## 11. Security considerations
 
-- **Authorization.** An RDS acts only for EBW URLs whose state names it. A
-  federation peer that asks about, or relays for, an EBW URL it does not serve
+- **Authorization.** An RDS acts only for digital addresses whose state names it. A
+  federation peer that asks about, or relays for, a digital address it does not serve
   is rejected with `-31111`.
 - **Metadata.** RDSes see who talks to whom, when, and how much. Padding
   (doc 3 §7.1) hides exact sizes.

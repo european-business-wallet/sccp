@@ -4,7 +4,7 @@
 use crate::cbor::{self, Value};
 use crate::cose::{self, CoseKey, ExtraHeaders, PrivateKey, Sign1};
 use crate::registry::RegistryDocument;
-use crate::types::{check_ebw_url, check_role, check_subject, EndpointRef};
+use crate::types::{check_digital_address, check_role, check_subject, EndpointRef};
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
@@ -119,7 +119,7 @@ impl EndpointClaims {
             roles,
             holder,
         };
-        check_ebw_url(&c.iss)?;
+        check_digital_address(&c.iss)?;
         check_subject(&c.sub)?;
         Ok(c)
     }

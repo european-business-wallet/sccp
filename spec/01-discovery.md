@@ -1,14 +1,14 @@
-# SCC Discovery: EBW URLs and the European Digital Directory
+# SCC Discovery: Digital addresses and the European Digital Directory
 
 **Element:** Discovery · **Schemas:** [`schemas/discovery.cddl`](schemas/discovery.cddl), [`schemas/edd.openapi.yaml`](schemas/edd.openapi.yaml)
 
 ## 1. Introduction
 
-Each EBW owner has a digital address: an **EBW URL**, such as
+Each EBW owner has at least one **digital address**, such as
 `ebw:zloeskxezkk6rcwjazemu3kv`. The part after `ebw:` is derived from a
 hash of the operation that created it. The European Digital Directory
-(EDD) stores, for each EBW URL, a log of signed operations. The latest
-valid operation sets the URL's **registry document**, which holds:
+(EDD) stores, for each digital address, a log of signed operations. The latest
+valid operation sets the address's **registry document**, which holds:
 
 - the **update keys** that may sign later operations;
 - the **credential keys** that may sign endpoint credentials (doc 2);
@@ -19,7 +19,7 @@ valid operation sets the URL's **registry document**, which holds:
 
 The EDD also signs:
 
-- a **head statement**, which names the current head of an EBW URL's log
+- a **head statement**, which names the current head of a digital address's log
   and points to a status list;
 - **status lists**, which show whether each head statement is still
   current.
@@ -44,7 +44,7 @@ Relying parties can check a registry document without trusting the EDD. The EDD 
 1. not to refuse valid operations;
 2. not to serve stale registry documents, or withhold operations when
    serving a log;
-3. to keep each identifier bound to at most one EBW URL (§4);
+3. to keep each identifier bound to at most one digital address (§4);
 4. to mark head statements as replaced in its status list (§5.3).
 
 Points 1 and 2 can be checked by auditing the log (§6.4), but not
@@ -52,25 +52,25 @@ prevented. The status list limits how stale a registry document can be
 (§5.3). Points 3 and 4 rest on the EDD's role under Article 10 of the
 draft EBW Regulation.
 
-## 2. EBW URLs
+## 2. Digital addresses
 
-An EBW URL uses the `ebw` scheme. Its path is 24 lowercase base32
+A digital address uses the `ebw` scheme. Its path is 24 lowercase base32
 characters:
 
 ```
-ebw-url = "ebw:" 24( %x61-7A / %x32-37 )   ; lowercase base32
+digital-address = "ebw:" 24( %x61-7A / %x32-37 )   ; lowercase base32
 ```
 
 The path is derived from the signed create operation (§3):
 
 ```
-url = "ebw:" || base32lower(SHA-256(create_operation))[0..24]
+address = "ebw:" || base32lower(SHA-256(create_operation))[0..24]
 ```
 
 where `create_operation` is the encoded COSE_Sign1 of the create
 operation, and `base32lower` is RFC 4648 base32 with lowercase letters and
 no padding. The 24 characters carry 120 bits. The EDD MUST reject a create
-operation whose EBW URL is already registered.
+operation whose digital address is already registered.
 
 ## 3. Operations
 
@@ -104,7 +104,7 @@ registry-document = (
   "identifiers": [* identifier],
   "acceptance_policies": acceptance-policies,
   "status": owner-status,
-  ? "successor": ebw-url,     ; present if status is "merged"
+  ? "successor": digital-address,     ; present if status is "merged"
   "signed_at": time,
 )
 ```
@@ -209,7 +209,7 @@ before it. A status operation changes only `status` and `signed_at`.
 `retired`, `merged` and `closed` are final: the EDD MUST NOT accept later
 operations.
 
-**`successor`** — for `merged`, the EBW URL of the entity the owner
+**`successor`** — for `merged`, the digital address of the entity the owner
 merged into.
 
 **`signed_at`** — the time the operation was signed. It is
@@ -227,8 +227,8 @@ The EDD MUST accept an operation only if all of these hold:
 3. The registry document follows the rules for `status` in §3.2.
 4. `prev` names the current head, or the recovery rule (§3.4) applies.
 5. The current status is not `retired`, `merged` or `closed`.
-6. No identifier in the new registry document is bound to another EBW
-   URL (§4).
+6. No identifier in the new registry document is bound to another digital
+   address (§4).
 7. `rds` is an `https` URL.
 
 A create operation is accepted only through registration (§6.2).
@@ -266,7 +266,7 @@ flowchart LR
 
 ### 3.5 Closing
 
-An owner closes its EBW URL with an update operation that sets `status`
+An owner closes its digital address with an update operation that sets `status`
 to `closed`. The EDD MUST NOT accept later operations.
 
 ### 3.6 Submission
@@ -307,14 +307,14 @@ sealing a submission whose registry document lists an identifier, the
 RDS vouches that the owner is the entity known by that identifier. Senders
 rely on that qualified seal, not on the EDD.
 
-The EDD keeps the binding unique. An identifier is **bound** to an EBW
-URL while that URL's current registry document lists it and its status is
+The EDD keeps the binding unique. An identifier is **bound** to a digital
+address while that URL's current registry document lists it and its status is
 not final (§3.2). The EDD MUST reject an operation that lists an
-identifier bound to another EBW URL. An identifier is released when the
+identifier bound to another digital address. An identifier is released when the
 owner removes it from its registry document, or when the URL's status
 becomes final.
 
-Lookup (§6.3) returns the current head operation of the EBW URL to which
+Lookup (§6.3) returns the current head operation of the digital address to which
 an identifier is bound, in the submission that carried it, with its head
 statement. The client checks that:
 
@@ -326,7 +326,7 @@ statement. The client checks that:
    EU Trusted Lists (§3.6); and
 4. the operation's registry document lists the identifier.
 
-The EBW URL is the `owner` in the head statement.
+The digital address is the `owner` in the head statement.
 
 ## 5. Status and head statements
 
@@ -339,8 +339,8 @@ The owner's lifecycle status is in its registry document (§3.2).
 | `active` | Normal operation | Messages can be sent and delivered. |
 | `suspended` | The owner has temporarily ceased its activity | RDSes hold in-flight messages and reject new ones. Held messages expire normally. |
 | `retired` | The owner has permanently ceased its activity | Messages fail with reason `recipient-retired`. |
-| `merged` | The owner merged into another entity | Messages fail with reason `recipient-merged`. The registry document names the successor EBW URL. |
-| `closed` | The owner closed the EBW URL | As `retired`. |
+| `merged` | The owner merged into another entity | Messages fail with reason `recipient-merged`. The registry document names the successor digital address. |
+| `closed` | The owner closed the digital address | As `retired`. |
 
 The owner sets `merged` and `closed` itself. Suspension, reinstatement
 and retirement are made by the owner's RDS with status operations
@@ -355,12 +355,12 @@ are not needed for them.
 ### 5.2 Head statement
 
 A head statement is a COSE_Sign1 signed by the EDD. It names the current
-head of an EBW URL's log, and so its registry document:
+head of a digital address's log, and so its registry document:
 
 ```cddl
 head-statement-body = {
   "type": "head-statement",
-  "owner": ebw-url,
+  "owner": digital-address,
   "head": op-hash,
   "seq": uint,                ; number of non-overridden operations
   "status_list": {
@@ -429,16 +429,16 @@ Errors use Concise Problem Details (RFC 9290,
 
 | Operation | Method and path | Returns |
 |---|---|---|
-| Resolution | `GET /{url}` | Registry document and head statement |
-| Head | `GET /{url}/head` | Head statement |
+| Resolution | `GET /{address}` | Registry document and head statement |
+| Head | `GET /{address}/head` | Head statement |
 | Status list | `GET /status-list` | Status list token for head statements |
-| Auditing | `GET /{url}/log` | Log entries |
+| Auditing | `GET /{address}/log` | Log entries |
 | Lookup | `GET /lookup/{type}/{value}` | Head operation in its submission, and head statement |
-| Registration | `POST /register` | EBW URL and head statement |
-| Update | `POST /{url}` | Head statement |
+| Registration | `POST /register` | Digital address and head statement |
+| Update | `POST /{address}` | Head statement |
 | EDD metadata | `GET /.well-known/edd` | EDD keys and limits (JSON) |
 
-`{url}` is the whole EBW URL, for example
+`{address}` is the whole digital address, for example
 `GET /ebw:zloeskxezkk6rcwjazemu3kv`. Signed objects state their own
 validity, and MUST NOT be relied on outside it. For other responses,
 clients follow the HTTP caching headers the EDD sends.
@@ -459,7 +459,7 @@ sealed by an RDS, so an RDS that relays it cannot change it undetected.
 
 ### 6.1 Resolution
 
-`GET /{url}` returns the current registry document, in the operation
+`GET /{address}` returns the current registry document, in the operation
 that set it, with its head statement:
 
 ```cddl
@@ -469,7 +469,7 @@ resolution-response = {
 }
 ```
 
-The client checks that the head statement verifies, names the URL, and
+The client checks that the head statement verifies, names the address, and
 names the operation as its head, and that its entry in a currently
 valid status list token (§5.3) is VALID. It then has the registry document
 without trusting the EDD for its content. A client that needs to know
@@ -477,7 +477,7 @@ how the registry document came about fetches the log (§6.4).
 
 ### 6.2 Registration
 
-`POST /register` creates an EBW URL. The body is:
+`POST /register` creates a digital address. The body is:
 
 ```cddl
 registration-request = {
@@ -486,7 +486,7 @@ registration-request = {
 ```
 
 The EDD checks the submission and the operation (§3.3), and stores the
-submission. It returns the EBW URL and the first head statement.
+submission. It returns the digital address and the first head statement.
 
 ```mermaid
 sequenceDiagram
@@ -499,14 +499,14 @@ sequenceDiagram
     P->>P: identify owner, seal submission
     P->>EDD: POST /register {submission}
     EDD->>EDD: verify seal, check operation (§3.3)
-    EDD->>EDD: check identifiers are unbound (§4), derive EBW URL
+    EDD->>EDD: check identifiers are unbound (§4), derive digital address
     EDD-->>P: 201 {owner, head statement}
-    P-->>O: EBW URL
+    P-->>O: Digital address
 ```
 
 ### 6.3 Lookup
 
-`GET /lookup/{type}/{value}` returns, for the EBW URL to which an
+`GET /lookup/{type}/{value}` returns, for the digital address to which an
 existing identifier is bound (§4), its head operation in the submission
 that carried it and its head statement, or 404. The `value` is
 percent-encoded.
@@ -520,7 +520,7 @@ lookup-response = {
 
 ### 6.4 Auditing
 
-`GET /{url}/log` returns every operation for the EBW URL in order,
+`GET /{address}/log` returns every operation for the digital address in order,
 including overridden ones, in the submissions that carried them:
 
 ```cddl
@@ -537,7 +537,7 @@ entries.
 
 An auditor checks that:
 
-1. the first entry is a create operation whose hash gives the EBW URL;
+1. the first entry is a create operation whose hash gives the digital address;
 2. each entry is valid under §3.3 against the registry document before
    it, or is a valid recovery (§3.4), and its submission seal verifies
    (§3.6);
@@ -549,7 +549,7 @@ on an operation's successor, shows the EDD misbehaving.
 
 ### 6.5 Update
 
-`POST /{url}` submits an update or status operation, in an encoded
+`POST /{address}` submits an update or status operation, in an encoded
 submission (§3.6). The EDD checks it (§3.3) and returns the new head
 statement.
 
@@ -561,8 +561,8 @@ statement.
 | Seal certificate not listed by the RDS named in `rds`, or status operation not sealed by the owner's current RDS | 403 | `unauthorized-rds` |
 | Registry document breaks the rules for `status` (§3.2) | 422 | `invalid-status-change` |
 | `prev` is not the head and recovery does not apply | 409 | `stale-prev` |
-| Identifier bound to another EBW URL | 409 | `identifier-in-use` |
-| EBW URL retired, merged or closed | 410 | `ended` |
+| Identifier bound to another digital address | 409 | `identifier-in-use` |
+| Digital address retired, merged or closed | 410 | `ended` |
 
 ### 6.6 EDD metadata
 

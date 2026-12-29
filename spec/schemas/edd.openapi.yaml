@@ -17,9 +17,9 @@ tags:
   - name: lookup
   - name: update
 paths:
-  /{url}:
+  /{address}:
     parameters:
-      - $ref: "#/components/parameters/url"
+      - $ref: "#/components/parameters/address"
     get:
       tags: [resolution]
       operationId: resolve
@@ -67,9 +67,9 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
-  /{url}/head:
+  /{address}/head:
     parameters:
-      - $ref: "#/components/parameters/url"
+      - $ref: "#/components/parameters/address"
     get:
       tags: [resolution]
       operationId: getHead
@@ -96,9 +96,9 @@ paths:
               schema:
                 type: string
                 format: binary
-  /{url}/log:
+  /{address}/log:
     parameters:
-      - $ref: "#/components/parameters/url"
+      - $ref: "#/components/parameters/address"
     get:
       tags: [auditing]
       operationId: getLog
@@ -126,7 +126,7 @@ paths:
     get:
       tags: [lookup]
       operationId: lookup
-      summary: Lookup (existing identifier to EBW URL)
+      summary: Lookup (existing identifier to digital address)
       parameters:
         - name: type
           in: path
@@ -142,7 +142,7 @@ paths:
             type: string
       responses:
         "200":
-          description: The head operation of the EBW URL to which the identifier is bound, in its submission, with its head statement.
+          description: The head operation of the digital address to which the identifier is bound, in its submission, with its head statement.
           content:
             application/cbor:
               schema:
@@ -155,7 +155,7 @@ paths:
     post:
       tags: [update]
       operationId: register
-      summary: Registration (create an EBW URL)
+      summary: Registration (create a digital address)
       requestBody:
         required: true
         content:
@@ -166,7 +166,7 @@ paths:
               x-cddl: registration-request
       responses:
         "201":
-          description: The EBW URL was created.
+          description: The digital address was created.
           content:
             application/cbor:
               schema:
@@ -202,11 +202,11 @@ components:
       type: mutualTLS
       description: An RDS, with its qualified certificate (01-discovery.md §6).
   parameters:
-    url:
-      name: url
+    address:
+      name: address
       in: path
       required: true
-      description: The whole EBW URL.
+      description: The whole digital address.
       schema:
         type: string
         pattern: "^ebw:[a-z2-7]{24}$"
@@ -217,7 +217,7 @@ components:
         type: string
   responses:
     NotFound:
-      description: No such EBW URL or identifier.
+      description: No such digital address or identifier.
       content:
         application/concise-problem-details+cbor:
           schema:

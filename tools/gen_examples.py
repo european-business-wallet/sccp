@@ -2,7 +2,7 @@
 """Generate the SCC examples in spec/examples/.
 
 Every signed example is signed with a demo key derived from a fixed label,
-so the output is reproducible. Signatures, EBW URLs, thumbprints and hashes are
+so the output is reproducible. Signatures, digital addresses, thumbprints and hashes are
 real. Certificates are self-signed demo certificates. Timestamp tokens are
 placeholders, marked as such, since no TSA is involved.
 

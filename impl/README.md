@@ -8,7 +8,7 @@ in a library and four binaries.
 |---|---|
 | `scc-edd` | The European Digital Directory (01-discovery.md §6), plus demo PKI helpers |
 | `scc-rds` | A Registered Delivery Service (04-delivery.md): endpoint WebSocket API, federation API, status list hosting, evidence |
-| `scc-endpoint` | An endpoint (send, sync, export), and `owner` subcommands for the EBW owner's administration (register an EBW URL, issue credentials, publish status lists) |
+| `scc-endpoint` | An endpoint (send, sync, export), and `owner` subcommands for the EBW owner's administration (register a digital address, issue credentials, publish status lists) |
 | `scc-verifier` | Verifies a message's evidence against its plaintext (05-evidence.md §2.2, §3.7, §7) and prints OK / INCOMPLETE / FAIL with reasons |
 
 MLS is [mls-rs](https://crates.io/crates/mls-rs) 0.56 from crates.io,
@@ -79,7 +79,7 @@ The script builds the binaries and, in `target/demo/`:
     owner-status`): the next message to B is rejected with A.2 (`-31109`,
     owner not active). The RDS then reinstates B, and the next message is delivered;
 14. exports verification bundles (evidence package, session log, the
-    endpoint's private data with its retained MLS state, EBW URL logs) and
+    endpoint's private data with its retained MLS state, digital address logs) and
     runs `scc-verifier` against the plaintexts: every delivered message
     verifies **OK**, the expired one **INCOMPLETE**; for the disputed
     message, the recipient's bundle verifies **OK** (its retained state
@@ -141,7 +141,7 @@ asks for), the received evidence artefacts, and the plaintext body.
 
 ## What is implemented
 
-- **Discovery (doc 1):** EBW URLs, operations and registry documents,
+- **Discovery (doc 1):** Digital addresses, operations and registry documents,
   submissions sealed by the owner's RDS, registration, updates with
   recovery, status operations sealed by the RDS (`scc-rds owner-status`),
   head statements and the EDD status list, lookup by identifier (vouched
@@ -187,7 +187,7 @@ specification, are in [NOTES.md](NOTES.md).
 | Path | Contents |
 |---|---|
 | `src/cbor.rs`, `src/cose.rs` | Deterministic CBOR, COSE_Sign1, COSE keys and thumbprints |
-| `src/registry.rs`, `src/edd.rs` | EBW URLs and the EDD |
+| `src/registry.rs`, `src/edd.rs` | Digital addresses and the EDD |
 | `src/credential.rs`, `src/owner.rs` | Credentials, status lists, owner administration |
 | `src/mls.rs` | The MLS profile on mls-rs |
 | `src/dispute.rs` | Retained MLS state: export and reload with mls-rs's public API, processing for disputes |

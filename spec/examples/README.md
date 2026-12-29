@@ -6,7 +6,7 @@ Do not edit them by hand; edit the generator and run `make examples`.
 
 ## What is real and what is not
 
-- **Real:** signatures (Ed25519), COSE structures, key thumbprints, EBW URLs
+- **Real:** signatures (Ed25519), COSE structures, key thumbprints, digital addresses
   (derived from the create operations), plaintext and envelope hashes,
   and the TLS encoding of GroupContexts.
 - **Demo only:** all keys are derived from fixed labels. Certificates are
@@ -18,7 +18,7 @@ Do not edit them by hand; edit the generator and run `make examples`.
 
 The two EBW owners in the examples are:
 
-| Owner | EBW URL | RDS | Policies |
+| Owner | Digital address | RDS | Policies |
 |---|---|---|---|
 | A (sender) | `ebw:zloeskxezkk6rcwjazemu3kv` | `rds.example-provider.eu` | `default: any` |
 | B (recipient) | `ebw:b6dfjgp65nghmp7glsnrbvq4` | `rds.other-provider.eu` | `default: any`, `invoices: quorum 2` |

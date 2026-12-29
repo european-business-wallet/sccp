@@ -76,7 +76,7 @@ assurance = {
 }
 
 endpoint-ref = {
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
 }
 
@@ -148,7 +148,7 @@ submission-statement = {
   "message": message-ref,
   "epoch": uint,
   "epoch_authenticator": bstr,
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "signed_at": time,
 }
@@ -165,7 +165,7 @@ decryption-report = {
   ? "plaintext_hash": hash32,
   ? "epoch_authenticator": bstr,
   ? "held_epoch": uint,
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "reported_at": time,
 }
@@ -187,7 +187,7 @@ commit-failure-report = {
   "epoch": uint,
   "failure": "confirmation-tag" / "path-secret" / "welcome" / "other",
   ? "last_agreed": agreed-epoch,     ; absent if the endpoint never joined
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "reported_at": time,
 }
@@ -200,7 +200,7 @@ consent-decision = {
   "session_id": session-id,
   "envelope_hash": hash32,
   "decision": "accept" / "reject",
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   ? "holder": holder-id,
   "decided_at": time,

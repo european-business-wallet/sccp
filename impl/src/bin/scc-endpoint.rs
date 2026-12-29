@@ -22,7 +22,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Owner administration: EBW URL, credentials, status lists.
+    /// Owner administration: digital address, credentials, status lists.
     Owner {
         #[command(subcommand)]
         cmd: OwnerCmd,
@@ -120,7 +120,7 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum OwnerCmd {
-    /// Generate keys and register an EBW URL with the EDD.
+    /// Generate keys and register a digital address with the EDD.
     Init {
         #[arg(long)]
         dir: PathBuf,
@@ -174,7 +174,7 @@ enum OwnerCmd {
         #[arg(long)]
         subject: String,
     },
-    /// Print the owner's EBW URL.
+    /// Print the owner's digital address.
     Url {
         #[arg(long)]
         dir: PathBuf,

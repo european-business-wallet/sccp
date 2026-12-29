@@ -183,7 +183,7 @@ impl Endpoint {
         if dir.join("endpoint.json").exists() {
             bail!("{} already holds an endpoint", dir.display());
         }
-        crate::types::check_ebw_url(owner)?;
+        crate::types::check_digital_address(owner)?;
         let key = PrivateKey::generate_ed25519();
         let (sk, pk) = mls::generate_signature_key()?;
         let cfg = EndpointConfig {
@@ -1049,7 +1049,7 @@ impl Endpoint {
     }
 
     /// Write a verification bundle for a message: the evidence package,
-    /// the session log, this endpoint's private data, and the EBW URL logs.
+    /// the session log, this endpoint's private data, and the digital address logs.
     pub async fn export(&self, c: &Conn, mid: &[u8], out: &Path) -> Result<()> {
         let rec = self.record(mid)?;
         let pkg = self.evidence_package(c, mid).await?;

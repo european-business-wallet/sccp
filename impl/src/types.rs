@@ -5,7 +5,7 @@ use anyhow::{bail, Result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
-/// An address: an EBW URL and a role.
+/// An address: a digital address and a role.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Address {
@@ -24,7 +24,7 @@ impl Address {
             Some((d, r)) => (d, r),
             None => (s, "default"),
         };
-        check_ebw_url(owner)?;
+        check_digital_address(owner)?;
         check_role(role)?;
         Ok(Address::new(owner, role))
     }
@@ -36,7 +36,7 @@ impl fmt::Display for Address {
     }
 }
 
-/// An endpoint reference: an EBW URL and a subject ID.
+/// An endpoint reference: a digital address and a subject ID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EndpointRef {
@@ -44,13 +44,13 @@ pub struct EndpointRef {
     pub subject: String,
 }
 
-pub fn check_ebw_url(owner: &str) -> Result<()> {
+pub fn check_digital_address(owner: &str) -> Result<()> {
     let ok = owner
         .strip_prefix("ebw:")
         .map(|p| p.len() == 24 && p.chars().all(|c| c.is_ascii_lowercase() || ('2'..='7').contains(&c)))
         .unwrap_or(false);
     if !ok {
-        bail!("invalid EBW URL {owner:?}");
+        bail!("invalid digital address {owner:?}");
     }
     Ok(())
 }

@@ -9,7 +9,7 @@
 time = uint                                   ; seconds since the epoch
 hash32 = bstr .size 32                        ; SHA-256 output
 
-ebw-url = tstr .regexp "ebw:[a-z2-7]{24}"
+digital-address = tstr .regexp "ebw:[a-z2-7]{24}"
 role = tstr .regexp "[a-z0-9-]{1,32}"
 subject-id = tstr .regexp "[A-Za-z0-9_-]{1,64}"   ; opaque
 holder-id = tstr .size (1..64)
@@ -18,7 +18,7 @@ evidence-id = bstr .size 16
 session-id = bstr .size (16..32)
 
 address = {
-  "owner": ebw-url,
+  "owner": digital-address,
   "role": role,
 }
 

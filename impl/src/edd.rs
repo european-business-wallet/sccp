@@ -88,7 +88,7 @@ struct RegistryRecord {
 
 impl RegistryRecord {
     fn head(&self) -> &Entry {
-        self.entries.iter().rev().find(|e| !e.overridden).expect("an EBW URL has a create operation")
+        self.entries.iter().rev().find(|e| !e.overridden).expect("a digital address has a create operation")
     }
 
     fn seq(&self) -> u64 {
@@ -156,7 +156,7 @@ impl Edd {
         (head, idx)
     }
 
-    /// Check that no identifier in `ids` is bound to an EBW URL other than
+    /// Check that no identifier in `ids` is bound to a digital address other than
     /// `owner` (§4): listed in its current registry document, with a status
     /// that is not final.
     fn check_identifiers(&self, st: &EddState, owner: &str, ids: &[Identifier]) -> PResult<()> {
@@ -172,7 +172,7 @@ impl Edd {
         Ok(())
     }
 
-    /// The EBW URL to which an identifier is bound (§4).
+    /// The digital address to which an identifier is bound (§4).
     fn bound_to(st: &EddState, id: &Identifier) -> Option<String> {
         st.owners
             .iter()
@@ -215,7 +215,7 @@ impl Edd {
         Ok(cbor::to_vec(&RegistrationResponse { owner, head: ByteBuf::from(head) }).unwrap())
     }
 
-    /// `POST /{url}` (§6.5): an update or status operation in a
+    /// `POST /{address}` (§6.5): an update or status operation in a
     /// submission, with the recovery rule of §3.4.
     pub fn update(&self, owner: &str, body: &[u8]) -> PResult<Vec<u8>> {
         let sub = self.submission(body)?;
@@ -284,7 +284,7 @@ impl Edd {
         Ok(head)
     }
 
-    /// `GET /{url}` (§6.1): the head operation, which carries the registry
+    /// `GET /{address}` (§6.1): the head operation, which carries the registry
     /// document, and a head statement.
     pub fn resolve(&self, owner: &str) -> PResult<Vec<u8>> {
         let st = self.state.lock().unwrap();
@@ -293,7 +293,7 @@ impl Edd {
         Ok(cbor::to_vec(&ResolutionResponse { operation: ByteBuf::from(head.sub.op.raw.clone()), head: ByteBuf::from(head.head.clone()) }).unwrap())
     }
 
-    /// `GET /{url}/head`.
+    /// `GET /{address}/head`.
     pub fn head(&self, owner: &str) -> PResult<Vec<u8>> {
         let st = self.state.lock().unwrap();
         let rec = st.owners.get(owner).ok_or_else(|| Problem::not_found(owner))?;
@@ -316,7 +316,7 @@ impl Edd {
         .raw
     }
 
-    /// `GET /{url}/log`.
+    /// `GET /{address}/log`.
     pub fn log(&self, owner: &str, after: Option<&str>) -> PResult<Vec<u8>> {
         let st = self.state.lock().unwrap();
         let rec = st.owners.get(owner).ok_or_else(|| Problem::not_found(owner))?;
@@ -397,7 +397,7 @@ impl EddClient {
         Ok(h)
     }
 
-    /// Resolve and check an EBW URL's current registry document (§6.1,
+    /// Resolve and check a digital address's current registry document (§6.1,
     /// §5.2).
     pub async fn resolve(&self, owner: &str) -> Result<ResolvedDocument> {
         let body = crate::net::get_cbor(&self.http, &format!("{}/{}", self.base, owner))
@@ -422,7 +422,7 @@ impl EddClient {
             .ok_or_else(|| anyhow!("{owner} not found at the EDD"))
     }
 
-    /// Look up the EBW URL to which an identifier is bound, and check the
+    /// Look up the digital address to which an identifier is bound, and check the
     /// answer (§4): the RDS's seal, the identifier in the registry
     /// document, and the head statement against the EDD status list.
     pub async fn lookup(&self, id: &Identifier) -> Result<Option<String>> {

@@ -13,7 +13,7 @@ signature key.
 ```
   registry document (EDD)     endpoint credential             MLS LeafNode
  +------------------+         +---------------------+        +------------------+
- | credential_keys -+--signs->| iss: EBW URL        |        | signature_key  <-+--+
+ | credential_keys -+--signs->| iss: digital address|        | signature_key  <-+--+
  +------------------+         | sub: subject ID     |        | credential:      |  |
                               | roles, holder       |        |   MultiCredential|  |
                               | cnf: endpoint key --+--signs-+-> binding -------+--+
@@ -37,7 +37,7 @@ whose payload is a claims set.
 
 ```cddl
 endpoint-claims = {
-  1 => ebw-url,                   ; iss: the EBW owner's EBW URL
+  1 => digital-address,                   ; iss: the EBW owner's digital address
   2 => subject-id,            ; sub: the subject ID
   4 => time,                  ; exp
   5 => time,                  ; nbf
@@ -59,8 +59,8 @@ holder-id = tstr .size (1..64)
 
 | Claim | Meaning |
 |---|---|
-| `iss` | The EBW URL of the EBW owner. |
-| `sub` | The subject ID: an opaque identifier for the endpoint, unique within the EBW URL. |
+| `iss` | The digital address of the EBW owner. |
+| `sub` | The subject ID: an opaque identifier for the endpoint, unique within the digital address. |
 | `nbf`, `exp` | Validity period, chosen by the owner. |
 | `iat` | Issue time. |
 | `cnf` | The endpoint key (RFC 8747), as a COSE_Key. |
@@ -233,7 +233,7 @@ A credential request is a COSE_Sign1 signed by the new endpoint key:
 ```cddl
 credential-request-body = {
   "type": "credential-request",
-  "owner": ebw-url,
+  "owner": digital-address,
   ? "subject": subject-id,   ; requested; the issuer may assign another
   "roles": [* role],              ; requested; the issuer decides
   "key": COSE_Key,                ; the endpoint key
@@ -262,7 +262,7 @@ status-list-token = #6.18([cose-protected, cose-unprotected,
                            cose-signature])
 
 status-list-claims = {
-  1 => ebw-url / tstr,            ; iss: the EBW owner's EBW URL, or the EDD's base URL (doc 1 §5.3)
+  1 => digital-address / tstr,            ; iss: the EBW owner's digital address, or the EDD's base URL (doc 1 §5.3)
   2 => tstr,                  ; sub: the status list URI
   6 => time,                  ; iat
   4 => time,                  ; exp

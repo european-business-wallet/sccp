@@ -14,7 +14,7 @@ encryption, and produces registered-delivery evidence in the shape of
 ETSI EN 319 522, without the delivery services ever seeing plaintext. It
 is built around four elements:
 
-1. **Discovery.** Each EBW owner has an EBW URL. Its registry document
+1. **Discovery.** Each EBW owner has a digital address. Its registry document
    is set by a log of signed operations in the European Digital
    Directory (EDD).
 2. **End-to-end encryption.** Messages travel in MLS groups. Both
@@ -31,7 +31,7 @@ is built around four elements:
 ```
 spec/
   README.md            overview, terminology, conventions
-  01-discovery.md      EBW URLs and the EDD
+  01-discovery.md      Digital addresses and the EDD
   02-credentials.md    endpoint credentials and their MLS binding
   03-mls.md            MLS profile: sessions, Commit logs, membership checks
   04-delivery.md       delivery protocol (WMP profile)

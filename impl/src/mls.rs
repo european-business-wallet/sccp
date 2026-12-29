@@ -116,8 +116,8 @@ pub fn session_extensions(initiator: &Address, responder: &Address) -> Result<Ex
 pub fn check_session_extensions(ext: &ExtensionList) -> Result<SccSession> {
     let s = SccSession::from_extensions(ext)?;
     let (i, r) = s.addresses()?;
-    crate::types::check_ebw_url(&i.owner)?;
-    crate::types::check_ebw_url(&r.owner)?;
+    crate::types::check_digital_address(&i.owner)?;
+    crate::types::check_digital_address(&r.owner)?;
     crate::types::check_role(&i.role)?;
     crate::types::check_role(&r.role)?;
     if i == r {

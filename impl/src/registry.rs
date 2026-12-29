@@ -1,9 +1,9 @@
-//! EBW URL operations, registry document, and EDD statements (01-discovery.md).
+//! Digital address operations, registry document, and EDD statements (01-discovery.md).
 
 use crate::cbor;
 use crate::certs::{TrustKind, TrustStore};
 use crate::cose::{self, CoseKey, ExtraHeaders, PrivateKey, Sign1};
-use crate::types::{check_ebw_url, AcceptancePolicy, OwnerStatus, Identifier};
+use crate::types::{check_digital_address, AcceptancePolicy, OwnerStatus, Identifier};
 use crate::util::{base32_lower, sha256};
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ pub struct RegistryDocument {
     pub identifiers: Vec<Identifier>,
     pub acceptance_policies: BTreeMap<String, AcceptancePolicy>,
     pub status: OwnerStatus,
-    /// For `merged`, the EBW URL of the successor (§3.2).
+    /// For `merged`, the digital address of the successor (§3.2).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub successor: Option<String>,
     pub signed_at: u64,
@@ -60,7 +60,7 @@ impl RegistryDocument {
             }
         }
         match (&self.status, &self.successor) {
-            (OwnerStatus::Merged, Some(s)) => check_ebw_url(s)?,
+            (OwnerStatus::Merged, Some(s)) => check_digital_address(s)?,
             (OwnerStatus::Merged, None) => bail!("merged status needs a successor"),
             (_, Some(_)) => bail!("successor is only for merged status"),
             _ => {}
@@ -336,7 +336,7 @@ impl Submission {
     }
 }
 
-/// Derive the EBW URL from an encoded create operation (§2).
+/// Derive the digital address from an encoded create operation (§2).
 pub fn url_from_create(raw: &[u8]) -> String {
     format!("ebw:{}", &base32_lower(&sha256(raw))[..24])
 }
@@ -396,7 +396,7 @@ impl HeadStatement {
         if body.st_type != "head-statement" {
             bail!("not a head statement");
         }
-        check_ebw_url(&body.owner)?;
+        check_digital_address(&body.owner)?;
         Ok(HeadStatement { raw: raw.to_vec(), cose, body })
     }
 
@@ -428,7 +428,7 @@ pub struct RegistrationRequest {
     pub submission: ByteBuf,
 }
 
-/// The answer to a lookup (§4, §6.3): the head operation of the EBW URL
+/// The answer to a lookup (§4, §6.3): the head operation of the digital address
 /// to which an identifier is bound, in its submission, with its head
 /// statement.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -440,7 +440,7 @@ pub struct LookupResponse {
 
 impl LookupResponse {
     /// Check a lookup response for `id` (§4 steps 2 to 4) as of `t`, and
-    /// return the EBW URL, its registry document and the head statement.
+    /// return the digital address, its registry document and the head statement.
     /// The caller checks the head statement against the EDD status list
     /// (step 1).
     pub fn check(&self, id: &Identifier, trust: &TrustStore, t: u64) -> Result<(String, RegistryDocument, HeadStatement)> {
@@ -493,12 +493,12 @@ pub struct ResolvedDocument {
 
 impl ResolvedDocument {
     /// Check a `resolution-response`: the head statement verifies, names
-    /// this EBW URL, and its `head` is the hash of the operation.
+    /// this digital address, and its `head` is the hash of the operation.
     pub fn from_response(owner: &str, resp: &ResolutionResponse, trust: &TrustStore, now: u64) -> Result<Self> {
         let head = HeadStatement::parse(&resp.head)?;
         head.verify(trust, now)?;
         if head.body.owner != owner {
-            bail!("head statement names another EBW URL");
+            bail!("head statement names another digital address");
         }
         let operation = Operation::parse(&resp.operation)?;
         if operation.hash() != head.body.head {
@@ -509,8 +509,8 @@ impl ResolvedDocument {
     }
 }
 
-/// Audit an EBW URL log (§6.4): the first entry is a create operation whose
-/// hash gives the EBW URL; each entry's submission seal verifies; each
+/// Audit a digital address log (§6.4): the first entry is a create operation whose
+/// hash gives the digital address; each entry's submission seal verifies; each
 /// entry is validly signed against the registry document its `prev`
 /// names (or, for a status operation, sealed by the owner's current RDS)
 /// and follows the rules for `status`; the non-overridden

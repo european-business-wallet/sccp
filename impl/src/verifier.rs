@@ -2,7 +2,7 @@
 //! (05-evidence.md §2.2, §3.7, §7).
 //!
 //! Inputs are those of §7.1: the evidence package, the session log, the
-//! `MLSMessage`, the application data, retained MLS state, and the EBW URL logs.
+//! `MLSMessage`, the application data, retained MLS state, and the digital address logs.
 //! Retained state is loaded and used with mls-rs's public API only
 //! ([`crate::dispute`]).
 //! Each check yields OK, INCOMPLETE (an input is missing) or FAIL; the
@@ -82,9 +82,9 @@ pub struct Inputs {
     pub trust: TrustStore,
 }
 
-/// The registry document in force according to a head statement, from the EBW URL log.
+/// The registry document in force according to a head statement, from the digital address log.
 fn state_for_head(inputs: &Inputs, head: &HeadStatement) -> Result<RegistryDocument> {
-    let log = inputs.registry_logs.get(&head.body.owner).ok_or_else(|| anyhow!("no EBW URL log for {}", head.body.owner))?;
+    let log = inputs.registry_logs.get(&head.body.owner).ok_or_else(|| anyhow!("no digital address log for {}", head.body.owner))?;
     let audited = registry::audit_log(&head.body.owner, log, &inputs.trust)?;
     registry::state_at_head(&audited, &head.body.head)
 }

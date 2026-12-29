@@ -145,7 +145,7 @@ assurance = {
 }
 
 endpoint-ref = {
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
 }
 
@@ -292,7 +292,7 @@ etsi-reason-code = tstr .regexp "R[A-F]([0-9]{2}|XX)"
 | `recipient-not-active` | A.2, B.2 | Recipient suspended | RA05, RB06 |
 | `recipient-retired` | A.2, B.2, D.2 | Recipient retired or closed | RA05, RB21, RD21 |
 | `recipient-merged` | A.2, B.2, D.2 | Recipient merged; see successor in registry document | RA05, RB21, RD21 |
-| `unknown-address` | A.2, B.2 | No such EBW URL, or no eligible endpoint for the role | RA05, RB21 |
+| `unknown-address` | A.2, B.2 | No such digital address, or no eligible endpoint for the role | RA05, RB21 |
 | `no-keypackage` | A.2, B.2 | An eligible endpoint has no KeyPackage (doc 3 §5.1) | RA05, RB06 |
 | `membership-mismatch` | B.2 | Session not correctly formed at the receiving RDS | RB06 |
 | `rds-unreachable` | B.3 | Receiving RDS not reached before expiry | RB09 |
@@ -402,7 +402,7 @@ submission-statement = {
   "message": message-ref,
   "epoch": uint,                     ; epoch in the PrivateMessage header
   "epoch_authenticator": bstr,       ; for that epoch
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "signed_at": time,
 }
@@ -433,7 +433,7 @@ decryption-report = {
   ? "plaintext_hash": hash32,        ; "mismatch": salted, see below
   ? "epoch_authenticator": bstr,     ; "invalid-epoch": the endpoint's value
   ? "held_epoch": uint,              ; "invalid-epoch": see below
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "reported_at": time,
 }
@@ -483,7 +483,7 @@ commit-failure-report = {
   "epoch": uint,                     ; epoch the Commit would create
   "failure": "confirmation-tag" / "path-secret" / "welcome" / "other",
   ? "last_agreed": agreed-epoch,     ; absent if the endpoint never joined
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   "reported_at": time,
 }
@@ -506,7 +506,7 @@ consent-decision = {
   "session_id": session-id,
   "envelope_hash": hash32,
   "decision": "accept" / "reject",
-  "owner": ebw-url,
+  "owner": digital-address,
   "subject": subject-id,
   ? "holder": holder-id,             ; copied from the credential
   "decided_at": time,
@@ -528,7 +528,7 @@ embedded in C.3.
 | The `MLSMessage` | The sending RDS or either endpoint (§8) |
 | The application data (plaintext with salt) | Either endpoint |
 | Retained MLS state | The endpoint that retained it (§8) |
-| EBW URL logs | Either party, which gets them from the EDD through its RDS (doc 1 §6) |
+| Digital address logs | Either party, which gets them from the EDD through its RDS (doc 1 §6) |
 | EDD certificates | The EDD metadata (doc 1 §6.6) |
 
 The verifier returns one of three verdicts, as in the SBM design study:
@@ -718,7 +718,7 @@ Evidence components (EN 319 522-2 clause 8, Table 13):
 | R01 Evidence issuer policy identifier | Always (1 or more) | `issuer.policies` |
 | R02 Evidence issuer details | Always | `issuer.name`, `issuer.rds` and the seal certificate |
 | R03 Signature by issuing ERDS | Always | The COSE_Sign1 seal and its timestamp (§2) |
-| I01, I05 Identity attributes | Optional | Not used; the EBW URL and the identifiers in its registry document (doc 1 §4) identify the owners |
+| I01, I05 Identity attributes | Optional | Not used; the digital address and the identifiers in its registry document (doc 1 §4) identify the owners |
 | I02 Sender's identifier | Always | `message.from.owner` |
 | I06 Recipient's identifier | Always | `message.to.owner` |
 | I09 Recipient referred to by the evidence | C, D and E events | `message.to.owner` (one recipient per message) |

@@ -69,7 +69,7 @@ fn register_update_recover() {
     let (edd, trust) = edd(&p);
     let ukeys: Vec<PrivateKey> = (0..2).map(|_| PrivateKey::generate_ed25519()).collect();
     let (owner, create) = register(&edd, &trust, &p, &ukeys, "DE1");
-    // Same identifier for another EBW URL is refused.
+    // Same identifier for another digital address is refused.
     let rot2: Vec<PrivateKey> = (0..1).map(|_| PrivateKey::generate_ed25519()).collect();
     let op2 = Operation::sign(OpBody::Create(state(&rot2, "DE1")), &rot2[0]);
     let req2 = cbor::to_vec(&registry::RegistrationRequest {
@@ -149,7 +149,7 @@ fn register_update_recover() {
     // A status operation cannot be overridden by recovery.
     let u_rec = Operation::sign(OpBody::Update { prev: r.hash(), state: with_status(OwnerStatus::Active) }, &ukeys[0]);
     assert_eq!(edd.update(&owner, &sub(&p, &u_rec)).unwrap_err().status, 409);
-    // The RDS reinstates the owner, who then closes the EBW URL.
+    // The RDS reinstates the owner, who then closes the digital address.
     let s2 = Operation::seal(OpBody::Status { prev: s1.hash(), state: with_status(OwnerStatus::Active) }, &p);
     edd.update(&owner, &sub(&p, &s2)).unwrap();
     let d = Operation::sign(OpBody::Update { prev: s2.hash(), state: with_status(OwnerStatus::Closed) }, &ukeys[0]);

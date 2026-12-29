@@ -101,7 +101,7 @@ if:
 The session is **correctly formed** at `t` if:
 
 1. the set of leaf identities (`iss`, `sub`) equals the set of required
-   members, identified by (EBW URL, subject ID); and
+   members, identified by (digital address, subject ID); and
 2. every leaf's credential is valid at `t` and lists the role of the
    leaf's side.
 

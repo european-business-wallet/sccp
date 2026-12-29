@@ -270,7 +270,7 @@ impl Rds {
     }
 
     /// The URI at which the RDS with URL `rds_url` hosts a status list for
-    /// an EBW URL.
+    /// a digital address.
     pub fn status_uri(rds_url: &str, owner: &str) -> String {
         format!("{}/status/{}", origin(rds_url), owner.strip_prefix("ebw:").unwrap_or(owner))
     }
@@ -313,7 +313,7 @@ impl Rds {
         }
     }
 
-    // ---- EBW URLs and peers ----
+    // ---- digital addresses and peers ----
 
     /// Whether this RDS is the home RDS of `owner`.
     pub async fn serves(&self, owner: &str) -> RpcResult<bool> {

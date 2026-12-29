@@ -119,7 +119,7 @@ pub fn read_json<T: serde::de::DeserializeOwned>(path: impl AsRef<Path>) -> Resu
     serde_json::from_slice(&data).with_context(|| format!("parsing {}", path.as_ref().display()))
 }
 
-/// Lowercase base32 without padding (RFC 4648), used for EBW URLs.
+/// Lowercase base32 without padding (RFC 4648), used for digital addresses.
 pub fn base32_lower(data: &[u8]) -> String {
     data_encoding::BASE32_NOPAD.encode(data).to_lowercase()
 }
